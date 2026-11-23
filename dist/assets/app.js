@@ -48,6 +48,10 @@
       document.getElementById('nav-list').textContent = 'Funding Calls';
       document.getElementById('nav-guide').textContent = 'Application Guide';
       document.getElementById('nav-archive').textContent = 'Archive';
+      const swPub = document.getElementById('switch-public');
+      const swAdm = document.getElementById('switch-admin');
+      if (swPub) swPub.textContent = 'Notice Board';
+      if (swAdm) swAdm.textContent = 'Admin Page';
       if (navWrite) navWrite.textContent = '+ Post Notice';
     }
   }

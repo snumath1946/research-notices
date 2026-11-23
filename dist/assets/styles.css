@@ -71,7 +71,31 @@ button { cursor: pointer; background: none; border: none; }
 .utility-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.page-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+.page-mode-switch a {
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #dbeafe;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.page-mode-switch a:hover {
+  color: #ffffff;
+}
+.page-mode-switch a[aria-current="page"] {
+  background: #ffffff;
+  color: var(--navy);
 }
 .utility-badge {
   display: inline-flex;
