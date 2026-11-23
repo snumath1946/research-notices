@@ -3,9 +3,6 @@ name: Deploy Research Notices Portal
 on:
   push:
     branches: ["main"]
-    paths:
-      - "dist/**"
-      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions:

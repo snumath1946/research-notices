@@ -1,26 +1,27 @@
 /*
- * GongmunEngine — 한국 대학·연구기관 시행 공문서(연구과제 공모 안내) 구조 분석, 정제 및 공문 원형 HTML 렌더러
+ * GongmunEngine — 한국 대학·연구기관 시행 공문서(연구과제 공모 안내) 구조 분석, 표 자동 병합·유형 정렬 및 공문 원형 HTML 렌더러
  * 브라우저(ES/UMD) 및 Node.js 공용 모듈
  */
 (function (root) {
   'use strict';
 
-  const SCHEMA = 'snu-gongmun-notice/v2';
+  const SCHEMA = 'snu-gongmun-notice/v2.2';
   const MAX_TEXT = 600000;
 
   const STATIONERY_NOISE = /^(?:개교\s*\d+주년|무한한\s*상상.*새로운\s*미래|VERI\s*LUX|TAS\s*MEA|\(경유\)|수신|제목|\(TITLE\))$/i;
-  const FOOTER_KEYWORDS = ['전결', '협조자', '우 08826', '자연과학대학장', '산학협력단장', '서울대학교총장', '전송 02-', '/ 공개', '/ 비공개'];
 
   const ITEM_START_RE = /^(?:[1-9]\d*\.\s|[가-하]\.\s|[1-9]\d*\)\s|[가-하]\)\s|\([1-9]\d*\)\s|\([가-하]\)\s|[①-⑳]|▪|■|□|○|◦|❍|-\s|―\s|※|붙임(?:\s|[1-9]|[:：]|$))/;
+  const PHONE_CELL_RE = /^0\d{1,2}-\d{3,4}-\d{4}$/;
+  const HAS_PHONE_RE = /\b0\d{1,2}-\d{3,4}-\d{4}\b/;
 
   const OFFICIAL_NRF_ENGLISH = [
     {
       family: '리더연구',
       title: 'Leader Grants',
       program: 'Individual Research Grants',
-      types: ['Type B (Top-Tier)', 'Type A'],
+      types: ['Type A', 'Type B (Top-Tier)'],
       summary: 'Long-term support for internationally competitive researchers pursuing advanced basic research.',
-      officialBodyMarkdown: 'The following program facts are based on the NRF English call. See the official document for eligibility and full conditions.\n\n| Funding type | Research period | Annual direct-cost ceiling (KRW million) |\n| --- | --- | --- |\n| Type B (Top-Tier) | 9 years (5 + 4) | 1,280 |\n| Type A | 9 years (5 + 4) | 640 |',
+      officialBodyMarkdown: 'The following program facts are based on the NRF English call. See the official document for eligibility and full conditions.\n\n| Funding type | Research period | Annual direct-cost ceiling (KRW million) |\n| --- | --- | --- |\n| Type A | 9 years (5 + 4) | 640 |\n| Type B (Top-Tier) | 9 years (5 + 4) | 1,280 |',
       source: {
         kind: 'nrf-official',
         year: 2027,
@@ -36,9 +37,9 @@
       family: '신진연구',
       title: 'Young Scientist Grants',
       program: 'Individual Research Grants',
-      types: ['Type B', 'Type A'],
+      types: ['Type A', 'Type B'],
       summary: 'Support for early-career scientists to establish independent research programs and build research capacity.',
-      officialBodyMarkdown: 'The following program facts are based on the NRF English call. See the official document for eligibility and full conditions.\n\n| Funding type | Research period | Annual direct-cost ceiling (KRW million) |\n| --- | --- | --- |\n| Type B | 1–5 years | 120 |\n| Type A | 1–3 years | 80 |',
+      officialBodyMarkdown: 'The following program facts are based on the NRF English call. See the official document for eligibility and full conditions.\n\n| Funding type | Research period | Annual direct-cost ceiling (KRW million) |\n| --- | --- | --- |\n| Type A | 1–3 years | 80 |\n| Type B | 1–5 years | 120 |',
       source: {
         kind: 'nrf-official',
         year: 2027,
@@ -72,9 +73,9 @@
       family: '핵심연구',
       title: 'Core Research Grants',
       program: 'Individual Research Grants',
-      types: ['Type C', 'Type B', 'Type A', 'Merit Research Program'],
+      types: ['Type A', 'Type B', 'Type C', 'Merit Research Program'],
       summary: 'Support for creative investigator-led research, including the Merit Research Program for eligible researchers completing earlier grants.',
-      officialBodyMarkdown: 'The following program facts are based on the NRF English call. See the official document for eligibility and full conditions.\n\n| Funding type | Research period | Annual direct-cost ceiling (KRW million) |\n| --- | --- | --- |\n| Type C | 1–5 years | 240 |\n| Type B | 1–5 years | 160 |\n| Type A | 1–5 years | 80 |\n| Merit Research Program | 3 years | 200 |',
+      officialBodyMarkdown: 'The following program facts are based on the NRF English call. See the official document for eligibility and full conditions.\n\n| Funding type | Research period | Annual direct-cost ceiling (KRW million) |\n| --- | --- | --- |\n| Type A | 1–5 years | 80 |\n| Type B | 1–5 years | 160 |\n| Type C | 1–5 years | 240 |\n| Merit Research Program | 3 years | 200 |',
       source: {
         kind: 'nrf-official',
         year: 2027,
@@ -102,12 +103,131 @@
     return stripTags(value).normalize('NFKC').replace(/\s+/g, '');
   }
 
-  function normalizeInlineSpacing(text) {
+  /**
+   * Convert a Korean/English/numeric type token ('A', 'B', '1', '가', etc.) into ascending sort rank
+   */
+  function tokenToTypeRank(rawToken) {
+    const t = String(rawToken || '').trim().toUpperCase();
+    if (!t) return null;
+    if (/^[A-Z]$/.test(t)) return t.charCodeAt(0) - 64; // A=1, B=2, C=3...
+    if (/^[1-9]$/.test(t)) return Number(t);
+    const koIdx = '가나다라마바사아자차카타파하'.indexOf(t);
+    if (koIdx >= 0) return koIdx + 1;
+    return null;
+  }
+
+  /**
+   * Extract ascending sort rank when a cell represents a single distinct program type
+   * (e.g. "유형A" -> 1, "유형B\n(Top-tier)" -> 2, "신진연구(유형A)" -> 1, "도약형" -> 50)
+   * Returns null if the cell contains multiple different types (e.g. "유형A\n유형B") or no type.
+   */
+  function extractSingleTypeRank(cellText) {
+    const plain = stripTags(cellText).normalize('NFKC').trim();
+    if (!plain) return null;
+
+    const tokens = new Set();
+    const re = /(?:유형\s*([A-Za-z1-9가-하])(?![A-Za-z0-9])|([1-9A-Za-z])\s*유형)/g;
+    let m;
+    while ((m = re.exec(plain)) !== null) {
+      const rank = tokenToTypeRank(m[1] || m[2]);
+      if (rank !== null) tokens.add(rank);
+    }
+    if (tokens.size === 1) {
+      return [...tokens][0];
+    }
+    if (tokens.size > 1) {
+      return null;
+    }
+
+    const c = plain.replace(/\s+/g, '');
+    if (/^(?:도약형|후속연구|심화연구|도약)(?:\([^)]*\))?$/.test(c)) {
+      return 50;
+    }
+    return null;
+  }
+
+  /**
+   * Normalize reversed inline type notations such as:
+   * - "유형B, 유형A" -> "유형A, 유형B"
+   * - "유형 B,A" -> "유형 A,B"
+   * - "유형C~A" -> "유형A~C"
+   * - "042-869-6808(유형B) / 6802(유형A)" -> "042-869-6802(유형A) / 6808(유형B)"
+   */
+  function normalizeTypeOrderInText(text) {
     return String(text || '')
-      .replace(/\\([~)\]_*`])/g, '$1')
-      .replace(/([1-9])\s+차(\s*신규)/g, '$1차$2')
-      .replace(/\s+\n/g, '\n')
-      .trim();
+      // Phone number pairs with reversed (유형B) / (유형A)
+      .replace(
+        /(\d{2,4}-\d{3,4}-)?(\d{4})\(\s*유형\s*([B-Z])\s*\)\s*\/\s*(\d{4})\(\s*유형\s*([A-Y])\s*\)/gi,
+        (full, prefix, num1, t1, num2, t2) => {
+          if (t1.toUpperCase() > t2.toUpperCase()) {
+            return `${prefix || ''}${num2}(유형${t2.toUpperCase()}) / ${num1}(유형${t1.toUpperCase()})`;
+          }
+          return full;
+        }
+      )
+      // "유형C~A" -> "유형A~C"
+      .replace(/유형(\s*)([B-Z])\s*([~∼-])\s*(?:유형\s*)?([A-Y])(?![A-Za-z])/g, (full, sp, hi, sep, lo) => {
+        return hi > lo ? `유형${sp}${lo}${sep}${hi}` : full;
+      })
+      // "유형B, 유형A" -> "유형A, 유형B"
+      .replace(/유형(\s*)([B-Z])\s*,\s*유형(\s*)([A-Y])(?![A-Za-z])/g, (full, sp1, hi, sp2, lo) => {
+        return hi > lo ? `유형${sp1}${lo}, 유형${sp2}${hi}` : full;
+      })
+      // "유형 B,A" -> "유형 A,B"
+      .replace(/유형(\s*)([B-Z])\s*,\s*([A-Y])(?![A-Za-z])/g, (full, sp, hi, lo) => {
+        return hi > lo ? `유형${sp}${lo},${hi}` : full;
+      });
+  }
+
+  /**
+   * Inside multi-line cells (e.g., "유형C\n유형B\n유형A" or "▪유형B: ...\n▪유형A: ..."),
+   * sort contiguous type-prefixed lines into ascending order (유형A -> 유형B -> 유형C).
+   */
+  function reorderMultiTypeLinesInCell(rawText) {
+    const normalized = normalizeTypeOrderInText(rawText);
+    const lines = normalized.split('\n');
+    if (lines.length < 2) return normalized;
+
+    const lineTypeRank = line => {
+      const m = stripTags(line).trim().match(/^(?:[▪■□○◦\-·]\s*)?유형\s*([A-Za-z1-9가-하])(?![A-Za-z0-9])/i);
+      return m ? tokenToTypeRank(m[1]) : null;
+    };
+
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const r0 = lineTypeRank(lines[i]);
+      if (r0 === null) {
+        out.push(lines[i]);
+        i++;
+        continue;
+      }
+      const run = [{ line: lines[i], rank: r0, idx: 0 }];
+      let j = i + 1;
+      while (j < lines.length) {
+        const rj = lineTypeRank(lines[j]);
+        if (rj === null) break;
+        run.push({ line: lines[j], rank: rj, idx: j - i });
+        j++;
+      }
+      if (run.length >= 2) {
+        run.sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx));
+      }
+      for (const item of run) out.push(item.line);
+      i = j;
+    }
+    return out.join('\n');
+  }
+
+  function normalizeInlineSpacing(text) {
+    return normalizeTypeOrderInText(
+      String(text || '')
+        .replace(/\\([~)\]_*`])/g, '$1')
+        .replace(/([1-9])\s+차(\s*신규)/g, '$1차$2')
+        .replace(/([1-9])\s+차년도/g, '$1차년도')
+        .replace(/\s+\n/g, '\n')
+        .trim()
+    );
   }
 
   // Allow ONLY safe inline formatting tags (<u>, <strong>, <b>, <em>, <sup>, <sub>, <br>, and safe <a href>)
@@ -142,7 +262,6 @@
     if (lastIndex < str.length) {
       tokens.push(escapeHtml(str.slice(lastIndex)));
     }
-    // Auto-link bare https:// URLs outside existing <a> tags
     return tokens.join('').replace(/(^|[^"'>])(https:\/\/[a-zA-Z0-9._~:/?#[\]@!$&'()*+,;=%-]+)/g, (m, pre, url) => {
       const trimmed = url.replace(/[),.;]+$/, '');
       const trail = url.slice(trimmed.length);
@@ -165,9 +284,9 @@
     return String(text || '')
       // Remove personal name next to SNU IACF business reg number: (119-82-03684, 김주한) -> (119-82-03684)
       .replace(/(\d{3}-\d{2}-\d{5})\s*,\s*[가-힣]{2,4}/g, '$1')
-      // Replace Korean staff name + rank in contact cells: 안예린 대리 / 전혜진 주임 / 허유선 사원 -> 담당자
-      .replace(/(?<![가-힣])[가-힣]{2,4}\s+(?:대리|주임|사원|팀장|선임|행정원|연구원|담당관)(?![가-힣])/g, '담당자')
-      .replace(/\(([가-힣]{2,4}\s*(?:대리|주임|사원|팀장|선임|행정원))\)/g, '(담당)')
+      // Replace Korean staff name + administrative rank in contact cells (excluding generic '연구원')
+      .replace(/(?<![가-힣])[가-힣]{2,4}\s+(?:대리|주임|사원|팀장|선임|행정원|주무관|담당관)(?![가-힣])/g, '담당자')
+      .replace(/\(([가-힣]{2,4}\s*(?:대리|주임|사원|팀장|선임|행정원|주무관))\)/g, '(담당)')
       // Personal emails except official shared contact songh2@snu.ac.kr
       .replace(/\b(?!songh2@snu\.ac\.kr\b)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/gi, '[원문 공문 참조]');
   }
@@ -201,7 +320,6 @@
         if (senderTitle.startsWith('서울대학교')) senderTitle = '서울대학교 ' + senderTitle.slice(5);
       }
 
-      // Check for rescued contact lines like "1) 시스템 관련 문의..." or "3) 산학협력단 협약 담당자 붙임 1. ..."
       const lines = cellText.split(/\n+/).map(s => s.trim()).filter(Boolean);
       for (const line of lines) {
         const attachMatch = line.match(/^(.*?)\s*(붙임\s*[1-9.].*)$/);
@@ -247,13 +365,11 @@
         };
       }
       if (headerCells.length === valueCells.length + 1 && valueCells.length >= 3) {
-        // e.g., [핵심연구, 유형C, 유형B, 유형A, 도약형, 공통번호] over [042-869~, 6809, 6805, 6814, 6392...]
         const mergedValues = [
           { text: valueCells[0], rowSpan: 1, colSpan: 1 },
           { text: valueCells[1], rowSpan: 1, colSpan: 2 },
           ...valueCells.slice(2).map(t => ({ text: t, rowSpan: 1, colSpan: 1 }))
         ];
-        // Pad covered cell for colSpan=2 at index 2
         const fullValueRow = [
           mergedValues[0],
           mergedValues[1],
@@ -274,56 +390,401 @@
     return null;
   }
 
-  // Serialize an IRTable to clean semantic HTML preserving rowspan & colspan
-  function tableToGongmunHtml(table, options = {}) {
-    if (!table?.cells?.length) return '';
+  /* ==========================================================================
+   * Unified Table Grid Normalizer:
+   * 1) Expands IRTable / HTML <table> / GFM Pipe Table into a rectangular slot matrix
+   * 2) Auto-merges empty right-hand header cells (colspan)
+   * 3) Sorts reversed program types into ascending order (유형A -> 유형B -> 유형C -> 도약형)
+   *    across row groups, horizontal lookup columns, and multi-line cell bullets
+   * 4) Auto-merges repeated category cells vertically (rowspan) within parent group bounds
+   * ========================================================================== */
+
+  function irTableToMatrix(table, options = {}) {
+    if (!table?.cells?.length) return { matrix: [], row0HadVerticalSpan: false };
     const rows = table.cells.length;
     const cols = Math.max(...table.cells.map(r => r.length));
     const covered = Array.from({ length: rows }, () => Array(cols).fill(false));
+    const matrix = Array.from({ length: rows }, () =>
+      Array.from({ length: cols }, () => ({ text: '', cs: 1, coveredLeft: false }))
+    );
 
-    // Check if trailing columns are completely empty across all rows
-    let effectiveCols = cols;
-    while (effectiveCols > 1) {
-      const colEmpty = table.cells.every((r, ri) => {
-        const cell = r[effectiveCols - 1];
-        const spannedFromLeft = r.slice(0, effectiveCols - 1).some((leftCell, ci) => leftCell && (ci + (leftCell.colSpan || 1)) >= effectiveCols && String(leftCell.text || '').trim());
-        return (!cell || !String(cell.text || '').trim()) && !spannedFromLeft;
-      });
-      if (colEmpty) effectiveCols--;
-      else break;
-    }
+    let row0HadVerticalSpan = false;
 
-    const outRows = [];
     for (let r = 0; r < rows; r++) {
-      const rowCells = [];
-      const isHeaderRow = r === 0 && (table.hasHeader !== false && rows > 1);
-      for (let c = 0; c < effectiveCols; c++) {
+      for (let c = 0; c < cols; c++) {
         if (covered[r][c]) continue;
         const cell = table.cells[r]?.[c] || { text: '', rowSpan: 1, colSpan: 1 };
         const rs = Math.max(1, Math.min(cell.rowSpan || 1, rows - r));
-        const cs = Math.max(1, Math.min(cell.colSpan || 1, effectiveCols - c));
+        const cs = Math.max(1, Math.min(cell.colSpan || 1, cols - c));
+        if (r === 0 && rs > 1) row0HadVerticalSpan = true;
+
+        let text = String(cell.text || '').trim();
+        if (options.redactPersonalContacts) text = redactPersonalInfo(text);
+
         for (let dr = 0; dr < rs; dr++) {
+          matrix[r + dr][c] = { text, cs, coveredLeft: false };
+          for (let dc = 1; dc < cs; dc++) {
+            matrix[r + dr][c + dc] = { text: '', cs: 1, coveredLeft: true };
+          }
           for (let dc = 0; dc < cs; dc++) {
             if (dr !== 0 || dc !== 0) covered[r + dr][c + dc] = true;
           }
         }
-        let rawText = String(cell.text || '').trim();
-        if (options.redactPersonalContacts) rawText = redactPersonalInfo(rawText);
-        const tag = (isHeaderRow || cell.isHeader) ? 'th' : 'td';
+      }
+    }
+    return { matrix, row0HadVerticalSpan };
+  }
+
+  function htmlTableToMatrix(htmlBlock) {
+    const parsedRows = [];
+    const trRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+    let trMatch;
+    while ((trMatch = trRe.exec(htmlBlock)) !== null) {
+      const cells = [];
+      const cellRe = /<(th|td)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+      let cellMatch;
+      while ((cellMatch = cellRe.exec(trMatch[1])) !== null) {
+        const tag = cellMatch[1].toLowerCase();
+        const attrStr = cellMatch[2] || '';
+        const inner = cellMatch[3] || '';
+        const rs = Math.max(1, Math.min(Number(attrStr.match(/rowspan\s*=\s*["']?(\d+)/i)?.[1]) || 1, 100));
+        const cs = Math.max(1, Math.min(Number(attrStr.match(/colspan\s*=\s*["']?(\d+)/i)?.[1]) || 1, 30));
+        const plainInner = inner
+          .replace(/<span class="gm-cell-line[^"]*">([\s\S]*?)<\/span>/gi, '$1')
+          .replace(/<br\s*\/?>/gi, '\n')
+          .trim();
+        cells.push({ tag, rs, cs, text: plainInner });
+      }
+      if (cells.length) parsedRows.push(cells);
+    }
+    if (!parsedRows.length) return { matrix: [], row0HadVerticalSpan: false, explicitHeaderRow0: null };
+
+    // Determine total columns from row 0 (sum of cs) or max across rows
+    let maxCols = 0;
+    const occupied = [];
+    const ensureRow = r => {
+      while (occupied.length <= r) occupied.push([]);
+    };
+
+    const placed = [];
+    let row0HadVerticalSpan = false;
+    const explicitHeaderRow0 = parsedRows[0].every(c => c.tag === 'th');
+
+    for (let r = 0; r < parsedRows.length; r++) {
+      ensureRow(r);
+      placed.push([]);
+      let c = 0;
+      for (const cell of parsedRows[r]) {
+        while (occupied[r][c]) c++;
+        if (r === 0 && cell.rs > 1) row0HadVerticalSpan = true;
+        placed[r].push({ c, ...cell });
+        for (let dr = 0; dr < cell.rs; dr++) {
+          if (r + dr >= parsedRows.length) break;
+          ensureRow(r + dr);
+          for (let dc = 0; dc < cell.cs; dc++) {
+            occupied[r + dr][c + dc] = true;
+          }
+        }
+        c += cell.cs;
+        if (c > maxCols) maxCols = c;
+      }
+    }
+
+    const R = parsedRows.length;
+    const C = Math.max(1, maxCols);
+    const matrix = Array.from({ length: R }, () =>
+      Array.from({ length: C }, () => ({ text: '', cs: 1, coveredLeft: false }))
+    );
+
+    for (let r = 0; r < R; r++) {
+      for (const cell of placed[r]) {
+        const rs = Math.min(cell.rs, R - r);
+        const cs = Math.min(cell.cs, C - cell.c);
+        for (let dr = 0; dr < rs; dr++) {
+          matrix[r + dr][cell.c] = { text: cell.text, cs, coveredLeft: false };
+          for (let dc = 1; dc < cs; dc++) {
+            matrix[r + dr][cell.c + dc] = { text: '', cs: 1, coveredLeft: true };
+          }
+        }
+      }
+    }
+
+    return { matrix, row0HadVerticalSpan, explicitHeaderRow0 };
+  }
+
+  function pipeTableToMatrix(lines) {
+    const parseRow = line =>
+      line.trim().replace(/^\||\|$/g, '').split('|').map(c => c.replace(/<br\s*\/?>/gi, '\n').trim());
+    const header = parseRow(lines[0]);
+    const bodyLines = /^\s*\|?\s*:?-{2,}/.test(lines[1] || '') ? lines.slice(2) : lines.slice(1);
+    const allRows = [header, ...bodyLines.map(parseRow)];
+    const C = Math.max(1, ...allRows.map(r => r.length));
+    const matrix = allRows.map(r =>
+      Array.from({ length: C }, (_, idx) => ({ text: r[idx] || '', cs: 1, coveredLeft: false }))
+    );
+    return { matrix, row0HadVerticalSpan: false, explicitHeaderRow0: true };
+  }
+
+  function normalizeAndSerializeMatrix(inputMatrix, { row0HadVerticalSpan = false, explicitHeaderRow0 = null, asDomHtml = false } = {}) {
+    if (!inputMatrix?.length) return '';
+    const R = inputMatrix.length;
+    let C = Math.max(0, ...inputMatrix.map(r => r.length));
+    if (C === 0) return '';
+
+    // Deep-copy and clean cell text + sort multi-type lines inside cells
+    const matrix = inputMatrix.map(row =>
+      row.map(slot => ({
+        text: slot.coveredLeft ? '' : reorderMultiTypeLinesInCell(String(slot.text || '').trim()),
+        cs: slot.cs || 1,
+        coveredLeft: Boolean(slot.coveredLeft)
+      }))
+    );
+
+    // Trim completely empty trailing columns
+    while (C > 1) {
+      const emptyRight = matrix.every(r => !r[C - 1].coveredLeft && !r[C - 1].text.trim());
+      if (emptyRight) {
+        C--;
+        matrix.forEach(r => { r.length = C; });
+      } else {
+        break;
+      }
+    }
+
+    // Accurately detect if Row 0 is a genuine column header row
+    const row0Text = matrix[0].map(s => s.text).join(' ');
+    const row0SameAsRow1Col0 =
+      R > 1 &&
+      Boolean(compact(matrix[0][0]?.text)) &&
+      compact(matrix[0][0]?.text) === compact(matrix[1][0]?.text);
+
+    const hasHeaderRow =
+      R > 1 &&
+      !row0HadVerticalSpan &&
+      !HAS_PHONE_RE.test(row0Text) &&
+      !row0SameAsRow1Col0 &&
+      (explicitHeaderRow0 !== false);
+
+    // 1. Auto-merge empty header cells to the right (e.g., | 사 업 |  | 세부 내용 |  | -> colspan=2)
+    if (hasHeaderRow) {
+      for (let c = 0; c < C; c++) {
+        if (matrix[0][c].coveredLeft || !matrix[0][c].text.trim()) continue;
+        while (c + matrix[0][c].cs < C) {
+          const nextIdx = c + matrix[0][c].cs;
+          if (!matrix[0][nextIdx].coveredLeft && !matrix[0][nextIdx].text.trim()) {
+            matrix[0][nextIdx].coveredLeft = true;
+            matrix[0][c].cs += 1;
+          } else {
+            break;
+          }
+        }
+      }
+    }
+
+    // 2. Sort horizontal type columns in 2-row lookup tables (e.g., 핵심연구 | 유형C | 유형B | 유형A | 도약형 | 공통번호)
+    if (hasHeaderRow && R === 2 && matrix[0].every(s => !s.coveredLeft && s.cs === 1)) {
+      // Expand any colspan in Row 1 first so columns can permute cleanly
+      for (let c = 0; c < C; c++) {
+        if (!matrix[1][c].coveredLeft && matrix[1][c].cs > 1) {
+          const span = matrix[1][c].cs;
+          const val = matrix[1][c].text;
+          matrix[1][c].cs = 1;
+          for (let dc = 1; dc < span && c + dc < C; dc++) {
+            matrix[1][c + dc] = { text: val, cs: 1, coveredLeft: false };
+          }
+        }
+      }
+
+      let colIdx = 0;
+      while (colIdx < C) {
+        const r0 = extractSingleTypeRank(matrix[0][colIdx].text);
+        if (r0 === null) {
+          colIdx++;
+          continue;
+        }
+        const slice = [];
+        let endIdx = colIdx;
+        while (endIdx < C) {
+          const rk = extractSingleTypeRank(matrix[0][endIdx].text);
+          if (rk === null) break;
+          slice.push({
+            rank: rk,
+            orig: endIdx,
+            hCell: matrix[0][endIdx],
+            vCell: matrix[1][endIdx]
+          });
+          endIdx++;
+        }
+        if (slice.length >= 2) {
+          slice.sort((a, b) => (a.rank - b.rank) || (a.orig - b.orig));
+          for (let k = 0; k < slice.length; k++) {
+            matrix[0][colIdx + k] = slice[k].hCell;
+            matrix[1][colIdx + k] = slice[k].vCell;
+          }
+          // Re-merge adjacent identical short codes (e.g., 6809 + 6809 -> colspan=2)
+          for (let k = colIdx; k < endIdx; k++) {
+            if (matrix[1][k].coveredLeft || !matrix[1][k].text.trim() || matrix[1][k].text.length > 12) continue;
+            while (k + matrix[1][k].cs < endIdx) {
+              const nxt = k + matrix[1][k].cs;
+              if (!matrix[1][nxt].coveredLeft && compact(matrix[1][nxt].text) === compact(matrix[1][k].text)) {
+                matrix[1][nxt] = { text: '', cs: 1, coveredLeft: true };
+                matrix[1][k].cs += 1;
+              } else {
+                break;
+              }
+            }
+          }
+        }
+        colIdx = endIdx;
+      }
+    }
+
+    // 3. Sort vertical 유형 sub-groups in ascending order (유형A -> 유형B -> 유형C -> 도약형) within each parent program group
+    const dataStart = hasHeaderRow ? 1 : 0;
+    if (R - dataStart >= 2 && C >= 2) {
+      const dataRows = matrix.slice(dataStart);
+      const reordered = [];
+      let gi = 0;
+      while (gi < dataRows.length) {
+        const parentKey = `${compact(dataRows[gi][0].text)}::${dataRows[gi][0].cs}`;
+        let gj = gi + 1;
+        if (compact(dataRows[gi][0].text)) {
+          while (gj < dataRows.length && `${compact(dataRows[gj][0].text)}::${dataRows[gj][0].cs}` === parentKey) {
+            gj++;
+          }
+        }
+        const groupRows = dataRows.slice(gi, gj);
+        const typeCol = groupRows[0][0].cs || 1;
+
+        if (groupRows.length >= 2 && typeCol < C) {
+          // Partition groupRows into contiguous sub-blocks by typeCol value
+          const subBlocks = [];
+          let si = 0;
+          while (si < groupRows.length) {
+            const subKey = compact(groupRows[si][typeCol]?.text || '');
+            let sj = si + 1;
+            while (sj < groupRows.length && compact(groupRows[sj][typeCol]?.text || '') === subKey) {
+              sj++;
+            }
+            const rowsSlice = groupRows.slice(si, sj);
+            const rank = extractSingleTypeRank(rowsSlice[0][typeCol]?.text || '');
+            subBlocks.push({ rank, idx: subBlocks.length, rows: rowsSlice });
+            si = sj;
+          }
+
+          if (subBlocks.length >= 2 && subBlocks.every(sb => sb.rank !== null)) {
+            subBlocks.sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx));
+            for (const sb of subBlocks) reordered.push(...sb.rows);
+          } else {
+            reordered.push(...groupRows);
+          }
+        } else {
+          reordered.push(...groupRows);
+        }
+        gi = gj;
+      }
+      matrix.splice(dataStart, dataRows.length, ...reordered);
+    }
+
+    // 4. Compute vertical rowspan merges across category columns (and shared phone numbers in the last column)
+    const rowSpanGrid = Array.from({ length: R }, () => Array(C).fill(1));
+    const coveredAbove = Array.from({ length: R }, () => Array(C).fill(false));
+
+    const canMergeCellVertically = (r, c) => {
+      const slot = matrix[r][c];
+      if (!slot || slot.coveredLeft) return false;
+      const plain = stripTags(slot.text).trim();
+      if (!plain) return false;
+      if (c === C - 1) {
+        return c > 0 && PHONE_CELL_RE.test(plain);
+      }
+      if (/^[▪■□※①-⑳]/.test(plain)) return false;
+      return plain.replace(/\s+/g, '').length <= 36;
+    };
+
+    for (let c = 0; c < C; c++) {
+      for (let r = dataStart; r < R; r++) {
+        if (coveredAbove[r][c] || !canMergeCellVertically(r, c)) continue;
+        let span = 1;
+        while (r + span < R) {
+          const nr = r + span;
+          if (!canMergeCellVertically(nr, c)) break;
+          if (matrix[nr][c].cs !== matrix[r][c].cs) break;
+          if (compact(matrix[nr][c].text) !== compact(matrix[r][c].text)) break;
+
+          // Respect parent column hierarchy: never merge across a parent group boundary on the left
+          let sameParent = true;
+          if (c === C - 1) {
+            sameParent = compact(matrix[nr][0].text) === compact(matrix[r][0].text);
+          } else {
+            for (let lc = 0; lc < c; lc++) {
+              if (matrix[r][lc].coveredLeft !== matrix[nr][lc].coveredLeft) {
+                sameParent = false;
+                break;
+              }
+              if (!matrix[r][lc].coveredLeft) {
+                if (
+                  compact(matrix[nr][lc].text) !== compact(matrix[r][lc].text) ||
+                  matrix[nr][lc].cs !== matrix[r][lc].cs
+                ) {
+                  sameParent = false;
+                  break;
+                }
+              }
+            }
+          }
+          if (!sameParent) break;
+
+          coveredAbove[nr][c] = true;
+          span++;
+        }
+        rowSpanGrid[r][c] = span;
+      }
+    }
+
+    // 5. Serialize clean semantic HTML (either clean storage/editor markup or styled DOM markup)
+    const outRows = [];
+    for (let r = 0; r < R; r++) {
+      const isHeader = r === 0 && hasHeaderRow;
+      const rowCells = [];
+      for (let c = 0; c < C; c++) {
+        if (matrix[r][c].coveredLeft || coveredAbove[r][c]) continue;
+        const rs = rowSpanGrid[r][c];
+        const cs = Math.min(matrix[r][c].cs, C - c);
+        const rawText = matrix[r][c].text;
+        const tag = isHeader ? 'th' : 'td';
         const attrs = [];
         if (rs > 1) attrs.push(`rowspan="${rs}"`);
         if (cs > 1) attrs.push(`colspan="${cs}"`);
-        // Center short category cells in left columns (like 리더연구, 유형B, 지원대상, 관악)
-        const plainLen = stripTags(rawText).replace(/\s+/g, '').length;
-        if (!isHeaderRow && c < effectiveCols - 1 && (rs > 1 || (plainLen > 0 && plainLen <= 14 && !rawText.includes('▪') && !rawText.includes('①')))) {
+
+        const plainCompactLen = stripTags(rawText).replace(/\s+/g, '').length;
+        if (
+          !isHeader &&
+          ((c < C - 1 && (rs > 1 || (plainCompactLen > 0 && plainCompactLen <= 14 && !rawText.includes('▪') && !rawText.includes('①')))) ||
+            (c === C - 1 && rs > 1 && PHONE_CELL_RE.test(stripTags(rawText).trim())))
+        ) {
           attrs.push('data-align="center"');
         }
-        const formattedCell = formatCellContent(rawText);
-        rowCells.push(`<${tag}${attrs.length ? ' ' + attrs.join(' ') : ''}>${formattedCell}</${tag}>`);
+
+        const innerHtml = asDomHtml
+          ? formatCellContent(rawText)
+          : rawText.split(/\n/).map(l => sanitizeInlineHtml(l.trim())).join('<br>');
+        rowCells.push(`<${tag}${attrs.length ? ' ' + attrs.join(' ') : ''}>${innerHtml}</${tag}>`);
       }
-      if (rowCells.length) outRows.push(`  <tr>${rowCells.join('')}</tr>`);
+      if (rowCells.length) {
+        outRows.push(asDomHtml ? `<tr>${rowCells.join('')}</tr>` : `  <tr>${rowCells.join('')}</tr>`);
+      }
     }
-    return `<table>\n${outRows.join('\n')}\n</table>`;
+
+    if (!outRows.length) return '';
+    return asDomHtml
+      ? `<div class="gm-table-wrap"><table class="gm-table">${outRows.join('')}</table></div>`
+      : `<table>\n${outRows.join('\n')}\n</table>`;
+  }
+
+  function tableToGongmunHtml(table, options = {}) {
+    const { matrix, row0HadVerticalSpan } = irTableToMatrix(table, options);
+    return normalizeAndSerializeMatrix(matrix, { row0HadVerticalSpan, asDomHtml: false });
   }
 
   function formatCellContent(rawText) {
@@ -349,7 +810,7 @@
       if (!Array.isArray(list)) return;
       for (const b of list) {
         if (!b) continue;
-        if (b.type === 'image') continue; // Skip stationery/seal images
+        if (b.type === 'image') continue;
         if (b.type === 'table' && b.table) {
           flat.push({ type: 'table', table: b.table, pageNumber: b.pageNumber });
         } else if (typeof b.text === 'string' && b.text.trim()) {
@@ -379,7 +840,6 @@
     if (parts.length >= 2) {
       let start = parseKstDateTime(parts[0], false);
       let endRaw = parts[1];
-      // Handle cases where year is omitted on the right side: "2026. 11. 25.(수) 14:00 ~ 12. 8.(화) 13:00"
       if (!/20\d{2}/.test(endRaw)) {
         const ym = parts[0].match(/(20\d{2})/);
         if (ym) endRaw = `${ym[1]}. ${endRaw}`;
@@ -407,7 +867,7 @@
       if (item.type === 'table' && inScheduleSection) {
         const rows = item.table.cells || [];
         if (rows[0]?.[1]?.text) {
-          const hdr = stripTags(rows[0][1].text).replace(/\s+/g, ' ').trim();
+          const hdr = normalizeTypeOrderInText(stripTags(rows[0][1].text).replace(/\s+/g, ' ').trim());
           if (hdr && hdr !== '내용' && hdr !== '일정') label = hdr;
         }
         for (const row of rows.slice(1)) {
@@ -444,7 +904,7 @@
   }
 
   function inferNoticeMetadata(docHeader, items) {
-    const fullTitle = docHeader.title || '';
+    const fullTitle = normalizeTypeOrderInText(docHeader.title || '');
     const yearMatch = fullTitle.match(/(20\d{2})\s*년도/) || (docHeader.leadOrder || '').match(/(20\d{2})\s*년도/);
     const year = yearMatch ? Number(yearMatch[1]) : new Date().getFullYear();
 
@@ -470,11 +930,11 @@
     if (/리더연구/.test(fullTitle)) {
       family = '리더연구';
       title = '리더연구';
-      types = ['유형B(Top-tier)', '유형A'];
+      types = ['유형A', '유형B(Top-tier)'];
     } else if (/신진연구/.test(fullTitle)) {
       family = '신진연구';
       title = '신진연구';
-      types = ['유형 B', '유형 A'];
+      types = ['유형 A', '유형 B'];
     } else if (/한우물파기/.test(fullTitle)) {
       family = '한우물파기';
       title = '한우물파기 기초연구';
@@ -482,11 +942,12 @@
     } else if (/핵심연구/.test(fullTitle)) {
       family = '핵심연구';
       title = '핵심연구';
-      types = /도약형/.test(fullTitle) ? ['유형 C~A', '도약형'] : ['유형 C~A'];
+      types = /도약형/.test(fullTitle) ? ['유형 A~C', '도약형'] : ['유형 A~C'];
     } else if (lastParen) {
-      family = lastParen.split(/[,·/]/)[0].trim().slice(0, 40);
-      title = lastParen;
-      types = lastParen.split(',').map(s => s.trim()).filter(Boolean);
+      const normParen = normalizeTypeOrderInText(lastParen);
+      family = normParen.split(/[,·/]/)[0].trim().slice(0, 40);
+      title = normParen;
+      types = normParen.split(',').map(s => s.trim()).filter(Boolean);
     } else {
       title = fullTitle.replace(/^20\d{2}\s*년도\s*/, '').replace(/\s*공모\s*안내.*$/, '').trim() || '신규 연구과제 공모';
       family = title.slice(0, 24);
@@ -544,12 +1005,10 @@
       };
     }
 
-    // Locate where main body begins ("1. 관련" or "가. 사업내용")
     let bodyStartIdx = rawBlocks.findIndex(b => b.type !== 'table' && /^1\.\s*관련/.test(b.text));
-    const gaStartIdx = rawBlocks.findIndex(b => b.type !== 'table' && /^가[.．·)]\s*사업(?:내용|개요)/.test(b.text.replace(/\s+/g, '')) || /^가\.\s*사업/.test(b.text));
+    const gaStartIdx = rawBlocks.findIndex(b => b.type !== 'table' && (/^가[.．·)]\s*사업(?:내용|개요)/.test(b.text.replace(/\s+/g, '')) || /^가\.\s*사업/.test(b.text)));
     if (bodyStartIdx < 0) bodyStartIdx = gaStartIdx >= 0 ? gaStartIdx : 0;
 
-    // Extract header metadata from blocks [0 .. bodyStartIdx - 1]
     const docHeader = {
       senderDept: '',
       receiver: '',
@@ -578,15 +1037,12 @@
         docHeader.receiver = t;
         continue;
       }
-      // Clean interleaved "제목" or "(TITLE)" from wrapped title lines
       t = t.replace(/\s*제목\s*$/, '').replace(/^제목\s*/, '').replace(/\(TITLE\)/gi, '').trim();
       if (t) titleParts.push(t);
     }
     docHeader.title = normalizeInlineSpacing(titleParts.join('').replace(/\)\s*\(/g, ') (').replace(/([가-힣])\s*~\s*([A-Za-z가-힣])/g, '$1~$2'));
-    // Restore space if join merged two words around line wrap (e.g., "신진연구" or "유형C~A")
-    docHeader.title = docHeader.title.replace(/사업신규/g, '사업 ').replace(/\s{2,}/g, ' ').trim();
+    docHeader.title = normalizeTypeOrderInText(docHeader.title.replace(/사업신규/g, '사업 ').replace(/\s{2,}/g, ' ').trim());
 
-    // Process body blocks from bodyStartIdx onward
     const bodyItems = [];
     let pendingAttachFromFooter = [];
 
@@ -599,14 +1055,13 @@
           if (rescued.execNumber && !docHeader.execNumber) docHeader.execNumber = rescued.execNumber;
           if (rescued.senderTitle && !docHeader.senderTitle) docHeader.senderTitle = rescued.senderTitle;
           for (const cLine of rescued.rescuedContactItems) {
-            bodyItems.push({ type: 'text', text: cLine });
+            bodyItems.push({ type: 'text', text: normalizeInlineSpacing(cLine) });
           }
           if (rescued.rescuedAttachItems.length) {
             pendingAttachFromFooter.push(...rescued.rescuedAttachItems);
           }
           continue;
         }
-        // Check if split mini-table with next block
         const nextBlock = rawBlocks[i + 1];
         if (nextBlock?.type === 'table' && !isApprovalFooterTable(nextBlock.table)) {
           const merged = tryMergeSplitHeaderTable(b.table, nextBlock.table);
@@ -629,7 +1084,6 @@
         docHeader.leadOrder = line.replace(/^2\.\s+/, '').trim();
       }
 
-      // Join page-break continuation paragraphs onto the preceding text item!
       const prev = bodyItems[bodyItems.length - 1];
       const isContinuation =
         b.type === 'paragraph' &&
@@ -639,8 +1093,7 @@
         !/[.:]$/.test(stripTags(prev.text).trim());
 
       if (isContinuation) {
-        // Fix broken underline tags across page break if any
-        prev.text = `${prev.text} ${line}`.replace(/\s{2,}/g, ' ');
+        prev.text = normalizeTypeOrderInText(`${prev.text} ${line}`.replace(/\s{2,}/g, ' '));
       } else {
         bodyItems.push({ type: 'text', text: line });
       }
@@ -648,13 +1101,12 @@
 
     if (pendingAttachFromFooter.length) {
       for (const aLine of pendingAttachFromFooter) {
-        bodyItems.push({ type: 'text', text: aLine });
+        bodyItems.push({ type: 'text', text: normalizeInlineSpacing(aLine) });
       }
     }
 
     const inferred = inferNoticeMetadata(docHeader, bodyItems);
 
-    // Build Gongmun-styled markup according to options
     const outputChunks = [];
     let inAttachSection = false;
 
@@ -681,7 +1133,6 @@
         continue;
       }
 
-      // Add blank line before major Korean 공문 sections (가. ~ 하. or 붙임) for readability in source editor
       if (/^[가-하]\.\s/.test(text) || /^붙임(?:\s|[1-9]|[:：])/.test(text)) {
         if (outputChunks.length && outputChunks[outputChunks.length - 1] !== '') {
           outputChunks.push('');
@@ -705,7 +1156,6 @@
     };
   }
 
-  // Classify a single line of Gongmun text into Korean official document hierarchy
   function classifyGongmunLine(rawLine) {
     const trimmed = String(rawLine || '').replace(/^\s*(?:#{1,6}\s+|[-+*]\s+(?=[가-하]\.|[1-9]\)|※|붙임))/, '').trim();
     if (!trimmed) return { kind: 'blank', marker: '', content: '' };
@@ -745,60 +1195,24 @@
   }
 
   function sanitizeHtmlTableBlock(htmlBlock) {
-    // Parse <table>...</table> safely into clean .gm-table HTML preserving rowspan, colspan, data-align, and sanitized cell HTML
-    const rows = [];
-    const trRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
-    let trMatch;
-    while ((trMatch = trRe.exec(htmlBlock)) !== null) {
-      const rowHtml = trMatch[1];
-      const cells = [];
-      const cellRe = /<(th|td)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
-      let cellMatch;
-      while ((cellMatch = cellRe.exec(rowHtml)) !== null) {
-        const tag = cellMatch[1].toLowerCase();
-        const attrStr = cellMatch[2] || '';
-        const inner = cellMatch[3] || '';
-        const rs = attrStr.match(/rowspan\s*=\s*["']?(\d+)/i)?.[1];
-        const cs = attrStr.match(/colspan\s*=\s*["']?(\d+)/i)?.[1];
-        const align = attrStr.match(/data-align\s*=\s*["']?(center|right|left)/i)?.[1];
-        const safeAttrs = [];
-        if (rs && Number(rs) > 1 && Number(rs) <= 100) safeAttrs.push(`rowspan="${Number(rs)}"`);
-        if (cs && Number(cs) > 1 && Number(cs) <= 30) safeAttrs.push(`colspan="${Number(cs)}"`);
-        if (align) safeAttrs.push(`data-align="${align}"`);
-        // Preserve .gm-cell-line spans or format raw cell content
-        const plainInner = inner
-          .replace(/<span class="gm-cell-line[^"]*">([\s\S]*?)<\/span>/gi, '$1')
-          .replace(/<br\s*\/?>/gi, '\n');
-        const safeCell = formatCellContent(plainInner);
-        cells.push(`<${tag}${safeAttrs.length ? ' ' + safeAttrs.join(' ') : ''}>${safeCell}</${tag}>`);
-      }
-      if (cells.length) rows.push(`<tr>${cells.join('')}</tr>`);
-    }
-    if (!rows.length) return '';
-    return `<div class="gm-table-wrap"><table class="gm-table">${rows.join('')}</table></div>`;
+    const { matrix, row0HadVerticalSpan, explicitHeaderRow0 } = htmlTableToMatrix(htmlBlock);
+    return normalizeAndSerializeMatrix(matrix, { row0HadVerticalSpan, explicitHeaderRow0, asDomHtml: true });
   }
 
   function renderGfmPipeTable(lines) {
-    const parseRow = line => line.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
     if (lines.length < 2) return lines.map(l => `<p class="gm-para">${sanitizeInlineHtml(l)}</p>`).join('');
-    const header = parseRow(lines[0]);
-    const bodyLines = /^\s*\|?\s*:?-{2,}/.test(lines[1]) ? lines.slice(2) : lines.slice(1);
-    const ths = header.map(h => `<th>${formatCellContent(h)}</th>`).join('');
-    const trs = bodyLines.map(r => {
-      const cols = parseRow(r);
-      return `<tr>${header.map((_, idx) => `<td${idx === 0 && cols[idx]?.length <= 16 ? ' data-align="center"' : ''}>${formatCellContent(cols[idx] || '')}</td>`).join('')}</tr>`;
-    }).join('');
-    return `<div class="gm-table-wrap"><table class="gm-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`;
+    const { matrix, row0HadVerticalSpan, explicitHeaderRow0 } = pipeTableToMatrix(lines);
+    return normalizeAndSerializeMatrix(matrix, { row0HadVerticalSpan, explicitHeaderRow0, asDomHtml: true });
   }
 
   /**
    * Render Gongmun-styled text + HTML/GFM tables into authentic Korean Official Document DOM HTML
+   * Automatically merges repeated cells (rowspan/colspan) and orders program types (유형A -> 유형B -> 유형C).
    */
   function renderGongmunHtml(sourceText) {
     const text = String(sourceText || '').slice(0, MAX_TEXT).replace(/\r\n/g, '\n');
     if (!text.trim()) return '<p class="gm-empty">등록된 공문 본문이 없습니다.</p>';
 
-    // Split out <table>...</table> blocks first
     const segments = [];
     const tableBlockRe = /<table\b[\s\S]*?<\/table>/gi;
     let last = 0;
@@ -811,7 +1225,7 @@
     if (last < text.length) segments.push({ type: 'lines', value: text.slice(last) });
 
     const htmlOut = [];
-    let currentDepth = 0; // Tracks indentation context for ※ notes
+    let currentDepth = 0;
 
     for (const seg of segments) {
       if (seg.type === 'html-table') {
@@ -825,7 +1239,6 @@
       while (i < lines.length) {
         const line = lines[i];
 
-        // Detect GFM pipe table block
         if (/^\s*\|.+\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
           const pipeLines = [line, lines[i + 1]];
           i += 2;
@@ -843,7 +1256,6 @@
           continue;
         }
 
-        // Group 붙임 block (붙임 1. ... 2. ... 끝.)
         if (info.kind === 'attach-first') {
           const attachItems = [];
           if (info.content) attachItems.push(info.content);
@@ -903,7 +1315,10 @@
       '가. 사업내용',
       '<table>',
       '  <tr><th colspan="2">사 업</th><th colspan="2">세부 내용</th></tr>',
-      '  <tr><td rowspan="3" data-align="center">사업명</td><td rowspan="3" data-align="center">세부유형</td><td data-align="center">지원대상</td><td>▪ 국내대학 이공분야 교원(전임·비전임) 및 연구원</td></tr>',
+      '  <tr><td rowspan="6" data-align="center">사업명</td><td rowspan="3" data-align="center">유형A</td><td data-align="center">지원대상</td><td>▪ 국내대학 이공분야 교원(전임·비전임) 및 연구원</td></tr>',
+      '  <tr><td data-align="center">연구비</td><td>▪ 연간 직접비 ○억원 이내, 간접비 별도</td></tr>',
+      '  <tr><td data-align="center">연구기간</td><td>▪ ○년</td></tr>',
+      '  <tr><td rowspan="3" data-align="center">유형B</td><td data-align="center">지원대상</td><td>▪ 국내대학 이공분야 교원(전임·비전임) 및 연구원</td></tr>',
       '  <tr><td data-align="center">연구비</td><td>▪ 연간 직접비 ○억원 이내, 간접비 별도</td></tr>',
       '  <tr><td data-align="center">연구기간</td><td>▪ ○년</td></tr>',
       '</table>',
@@ -954,7 +1369,6 @@
     return found ? JSON.parse(JSON.stringify(found)) : null;
   }
 
-  // Extract schedules directly from edited Gongmun markup text as well
   function extractSchedulesFromText(gongmunText, defaultLabel = '신규과제') {
     const items = [];
     const tableRe = /<table\b[\s\S]*?<\/table>/gi;
@@ -993,6 +1407,7 @@
     stripTags,
     sanitizeInlineHtml,
     redactPersonalInfo,
+    normalizeTypeOrderInText,
     extractGongmunFromKordoc,
     extractSchedulesFromText,
     classifyGongmunLine,

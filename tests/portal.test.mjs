@@ -356,3 +356,60 @@ test('4. Admin password protection (PBKDF2 + HttpOnly cookie + static lock sync)
     }
   });
 });
+
+test('5. All 4 existing notices and future unmerged tables merge repeated category cells once & sort 유형A -> 유형B -> 유형C', async () => {
+  const catalog = M.parseCatalogScript(await readFile(join(rootDir, 'dist/data/notices.js'), 'utf8'));
+  const byId = Object.fromEntries(catalog.notices.map(n => [n.id, n]));
+
+  const firstTable = md => md.match(/<table[\s\S]*?<\/table>/)?.[0] || '';
+
+  // 5a. 리더연구: '리더연구' merged once (rowspan=6), '유형A' (rowspan=3) BEFORE '유형B' (rowspan=3)
+  const leaderT1 = firstTable(byId['2027-leader-r1'].bodyMarkdown);
+  assert.equal((leaderT1.match(/>리더연구<\/td>/g) || []).length, 1);
+  assert.ok(leaderT1.includes('rowspan="6" data-align="center">리더연구</td>'));
+  assert.ok(leaderT1.includes('rowspan="3" data-align="center">유형A</td>'));
+  assert.ok(leaderT1.includes('rowspan="3" data-align="center">유형B<br>(Top-tier)</td>'));
+  assert.ok(leaderT1.indexOf('유형A') < leaderT1.indexOf('유형B'), '리더연구: 유형A must appear above 유형B');
+
+  // 5b. 신진연구: '신진연구' merged once (rowspan=4), 유형A above 유형B in category, funding, duration & contact tables
+  const earlyMd = byId['2027-early-career-r1'].bodyMarkdown;
+  const earlyT1 = firstTable(earlyMd);
+  assert.ok(earlyT1.includes('rowspan="4" data-align="center">신진연구</td>'));
+  assert.ok(earlyT1.includes('rowspan="4" data-align="center">유형A<br>유형B</td>'));
+  assert.ok(earlyT1.indexOf('▪유형A: 최대 연간 직접비 0.8억원') < earlyT1.indexOf('▪유형B: 최대 연간 직접비 1.2억원'));
+  assert.ok(earlyT1.indexOf('▪유형A: 1년~3년') < earlyT1.indexOf('▪유형B: 1년~5년'));
+  assert.ok(earlyMd.indexOf('신진연구(유형A)') < earlyMd.indexOf('신진연구(유형B)'));
+
+  // 5c. 한우물파기 기초연구: '핵심연구' & '한우물파기 기초연구' each merged once (rowspan=4)
+  const deepT1 = firstTable(byId['2027-deep-focus-r1'].bodyMarkdown);
+  assert.ok(deepT1.includes('rowspan="4" data-align="center">핵심연구</td>'));
+  assert.ok(deepT1.includes('rowspan="4" data-align="center">한우물파기<br>기초연구</td>'));
+
+  // 5d. 핵심연구: '핵심연구' merged once (rowspan=8), '유형A<br>유형B<br>유형C' (rowspan=4) above '도약형' (rowspan=4), horizontal phone table sorted A->B->C
+  const coreMd = byId['2027-core-r1'].bodyMarkdown;
+  const coreT1 = firstTable(coreMd);
+  assert.ok(coreT1.includes('rowspan="8" data-align="center">핵심연구</td>'));
+  assert.ok(coreT1.includes('rowspan="4" data-align="center">유형A<br>유형B<br>유형C</td>'));
+  assert.ok(coreT1.includes('rowspan="4" data-align="center">도약형</td>'));
+  assert.ok(coreT1.indexOf('▪유형A: 최대 연간 직접비 0.8억원') < coreT1.indexOf('▪유형B: 최대 연간 직접비 1.6억원'));
+  assert.ok(coreT1.indexOf('▪유형B: 최대 연간 직접비 1.6억원') < coreT1.indexOf('▪유형C: 최대 연간 직접비 2.4억원'));
+  assert.ok(coreMd.includes('<th>핵심연구</th><th>유형A</th><th>유형B</th><th>유형C</th><th>도약형</th><th>공통번호</th>'));
+
+  // 5e. Future notice auto-merge & auto-sort: unmerged 6-row pipe table (exact pattern from screenshot)
+  const unmergedPipe = [
+    '| 사 업 |  | 세부 내용 |  |',
+    '| --- | --- | --- | --- |',
+    '| 신규미래연구 | 유형B | 지원대상 | ▪교원 |',
+    '| 신규미래연구 | 유형B | 연구비 | ▪10억원 |',
+    '| 신규미래연구 | 유형B | 연구기간 | ▪5년 |',
+    '| 신규미래연구 | 유형A | 지원대상 | ▪교원 |',
+    '| 신규미래연구 | 유형A | 연구비 | ▪5억원 |',
+    '| 신규미래연구 | 유형A | 연구기간 | ▪5년 |'
+  ].join('\n');
+  const renderedFuture = G.renderGongmunHtml(unmergedPipe);
+  assert.equal((renderedFuture.match(/신규미래연구/g) || []).length, 1, 'Future pipe table merges repeated program cell once');
+  assert.equal((renderedFuture.match(/유형A/g) || []).length, 1, 'Future pipe table merges repeated 유형A cell once');
+  assert.equal((renderedFuture.match(/유형B/g) || []).length, 1, 'Future pipe table merges repeated 유형B cell once');
+  assert.ok(renderedFuture.indexOf('유형A') < renderedFuture.indexOf('유형B'), 'Future pipe table sorts 유형A above 유형B');
+  assert.ok(renderedFuture.includes('<th colspan="2"><span class="gm-cell-line">사 업</span></th>'));
+});

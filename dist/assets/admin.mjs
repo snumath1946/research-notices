@@ -801,7 +801,9 @@ function insertAtCursor(snippet) {
     table: [
       '\n<table>',
       '  <tr><th colspan="2">사 업</th><th colspan="2">세부 내용</th></tr>',
-      '  <tr><td rowspan="2" data-align="center">사업유형</td><td rowspan="2" data-align="center">세부구분</td><td data-align="center">지원대상</td><td>▪ 지원 자격 요건 입력</td></tr>',
+      '  <tr><td rowspan="4" data-align="center">사업명</td><td rowspan="2" data-align="center">유형A</td><td data-align="center">지원대상</td><td>▪ 지원 자격 요건 입력</td></tr>',
+      '  <tr><td data-align="center">연구비·기간</td><td>▪ 연간 직접비 ○억원 이내</td></tr>',
+      '  <tr><td rowspan="2" data-align="center">유형B</td><td data-align="center">지원대상</td><td>▪ 지원 자격 요건 입력</td></tr>',
       '  <tr><td data-align="center">연구비·기간</td><td>▪ 연간 직접비 ○억원 이내</td></tr>',
       '</table>\n'
     ].join('\n')
