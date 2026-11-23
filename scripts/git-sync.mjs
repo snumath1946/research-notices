@@ -173,6 +173,10 @@ function isAuthErrorText(errText) {
   return /Authentication failed|could not read Username|could not read Password|Permission denied|terminal prompts disabled|403|401/i.test(errText);
 }
 
+function isWorkflowScopeErrorText(errText) {
+  return /without [`']?workflow[`']? scope/i.test(errText);
+}
+
 export async function runGitSync({
   rootDir = defaultRootDir,
   remoteUrl = process.env.GIT_REMOTE_URL || '',
@@ -261,6 +265,11 @@ export async function runGitSync({
     await git(rootDir, pushArgs);
   } catch (pushErr) {
     const errText = `${pushErr?.stderr || ''} ${pushErr?.message || ''}`;
+    if (isWorkflowScopeErrorText(errText)) {
+      throw new Error(
+        '토큰에 `Workflows` 권한 추가가 필요합니다. GitHub 토큰 설정에서 `Workflows` 권한을 `Read and write`(Classic 토큰은 `workflow` 체크)로 저장한 뒤 다시 실행해 주세요.'
+      );
+    }
     if (!forcePush && /fetch first|non-fast-forward|rejected/i.test(errText)) {
       try {
         await git(rootDir, ['pull', '--rebase', 'origin', branch]);
@@ -281,9 +290,15 @@ export async function runGitSync({
           console.log('[키체인 등록 완료] 이제 다음번부터는 토큰 입력 없이 자동 푸시됩니다.');
         } catch (retryErr) {
           const retryText = `${retryErr?.stderr || ''} ${retryErr?.message || ''}`;
+          if (isWorkflowScopeErrorText(retryText)) {
+            await saveCredentialsToMacKeychain(rootDir, username, token).catch(() => {});
+            throw new Error(
+              '로그인 인증은 통과했고 Mac 키체인에도 토큰을 저장했습니다! 단, GitHub 자동 배포 설정 파일(`.github/workflows/pages.yml`)을 올리려면 방금 만든 토큰 페이지에서 `Edit permissions`를 눌러 `Workflows` 항목도 `Read and write`로 켜고 `Save`를 누른 뒤 `npm run push:force`만 다시 실행해 주세요.'
+            );
+          }
           if (/403|Permission to .* denied|Write access to repository not granted/i.test(retryText)) {
             throw new Error(
-              '입력하신 토큰에 저장소 쓰기 권한이 없습니다. GitHub에서 Fine-grained Token 발급 시 Repository access에 `snumath1946/research-notices`를 선택하고 Permissions의 `Contents`를 `Read and write`로 설정했는지 확인해 주세요.'
+              '입력하신 토큰에 저장소 쓰기 권한이 없습니다. GitHub에서 Fine-grained Token 발급 시 Repository access에 `snumath1946/research-notices`를 선택하고 Permissions의 `Contents`와 `Workflows`를 `Read and write`로 설정했는지 확인해 주세요.'
             );
           }
           if (/401|Invalid username or token|Authentication failed|Bad credentials/i.test(retryText)) {
