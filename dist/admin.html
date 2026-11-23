@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="robots" content="noindex,nofollow">
+  <title>공모 공문 등록·관리 | 서울대학교 수리과학부</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/styles.css">
+  <link rel="stylesheet" href="assets/gongmun.css">
+  <link rel="stylesheet" href="assets/admin.css">
+  <script defer src="data/admin-lock.js"></script>
+  <script defer src="data/notices.js"></script>
+  <script defer src="vendor/jszip/jszip.min.js"></script>
+  <script defer src="assets/gongmun-engine.js"></script>
+  <script defer src="assets/model.js"></script>
+  <script defer src="assets/draft-store.js"></script>
+  <script defer src="assets/github-store.js"></script>
+  <script type="module" src="assets/admin.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#studio">본문 바로가기</a>
+  <div class="utility">
+    <div class="container utility-inner">
+      <span>서울대학교 수리과학부 · 연구과제 공모 관리 스튜디오</span>
+      <span id="header-mode-text">웹 내장 kordoc 4.25.2 엔진 준비 중…</span>
+    </div>
+  </div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html">
+        <span class="brand-school">서울대학교</span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-name">수리과학부 연구과제 공모 안내</span>
+      </a>
+      <nav class="main-nav" aria-label="관리자 메뉴">
+        <a href="index.html">공모 게시판 보기</a>
+        <a href="admin.html" aria-current="page">공문 등록·관리</a>
+      </nav>
+      <div class="header-cta">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-open-security" hidden>비밀번호 보호 설정</button>
+        <button type="button" class="btn btn-subtle btn-sm" id="btn-lock-now" hidden>화면 잠금</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="container lock-gate-wrap" id="admin-lock-gate" aria-labelledby="lock-gate-title" hidden>
+    <div class="lock-card">
+      <span class="engine-pill">관리자 접근 보호 활성</span>
+      <h1 id="lock-gate-title">공문 등록·관리 잠금 해제</h1>
+      <p id="lock-gate-desc">담당자 전용 화면입니다. 설정한 관리자 비밀번호를 입력해 주세요.</p>
+      <form id="admin-unlock-form" style="display:flex;flex-direction:column;gap:12px;margin-top:16px;">
+        <div class="form-field">
+          <label for="lock-password-input">관리자 비밀번호</label>
+          <input id="lock-password-input" type="password" autocomplete="current-password" placeholder="비밀번호 입력" required>
+        </div>
+        <p id="lock-error-msg" class="lock-error" role="alert" hidden></p>
+        <div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:4px;">
+          <a class="btn btn-subtle" href="index.html">← 연구자 게시판으로</a>
+          <button type="submit" class="btn btn-primary">잠금 해제</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <main class="container studio-wrap" id="studio" tabindex="-1">
+    <div class="studio-header">
+      <div>
+        <span class="engine-pill" id="engine-pill">kordoc 4.25.2 웹 내장 엔진 확인 중</span>
+        <h1>연구과제 공모 공문 등록 · 편집</h1>
+        <p>별도 PC 변환 도구 없이 여기서 바로 공문 PDF·HWPX·HWP를 올려 공문 작성 스타일 그대로 게시합니다.</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" id="btn-new-notice">+ 새 공모 작성</button>
+        <button type="button" class="btn btn-danger" id="btn-delete-notice" hidden>이 공고 삭제</button>
+      </div>
+    </div>
+
+    <section class="security-panel" id="security-panel" aria-label="관리자 비밀번호 보호 설정" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0;font-size:1.05rem;color:var(--navy);">관리자 페이지 접근 보호 (PBKDF2-SHA256 암호화)</h2>
+          <p style="margin:4px 0 0;font-size:0.85rem;color:var(--secondary);">로컬 서버 세션 쿠키 인증과 GitHub Pages 정적 페이지 잠금 해시를 한 번에 설정합니다.</p>
+        </div>
+        <button type="button" class="btn btn-subtle btn-sm" id="btn-close-security">닫기</button>
+      </div>
+      <div class="form-grid" style="margin-top:14px;align-items:end;">
+        <div class="form-field span-2">
+          <label for="sec-new-password">새 관리자 비밀번호 (4자 이상)</label>
+          <input id="sec-new-password" type="password" autocomplete="new-password" placeholder="새 관리자 비밀번호 입력">
+        </div>
+        <div class="form-field span-2" style="flex-direction:row;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" id="btn-save-password">비밀번호 적용·변경</button>
+          <button type="button" class="btn btn-danger" id="btn-disable-password">잠금 해제(비활성화)</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;font-size:0.85rem;color:var(--secondary);">
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="sec-sync-static" checked>
+          GitHub Pages 공개본(<code>dist/data/admin-lock.js</code>)에도 동일한 PBKDF2 잠금 적용
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="sec-hide-guests" checked>
+          일반 연구자 화면에서 [+ 공문 등록]·[공고 수정] 버튼 숨기기
+        </label>
+      </div>
+    </section>
+
+    <div class="status-bar" id="status-bar" role="status" aria-live="polite">
+      공문 파일(PDF, HWPX, HWP, DOCX)을 아래 영역에 끌어다 놓거나 [표준 공문 양식 넣기]로 바로 작성을 시작하세요.
+    </div>
+    <div class="error-banner" id="error-banner" role="alert" hidden></div>
+
+    <div class="studio-layout">
+      <aside class="studio-sidebar" aria-label="등록된 공고 및 임시보관 목록">
+        <section class="panel">
+          <h2>게시판 등록 공고 <span id="catalog-count" style="color:var(--muted);font-weight:500;font-size:0.86rem;"></span></h2>
+          <p class="panel-sub">클릭하면 기존 공문을 불러와 수정합니다</p>
+          <div id="catalog-list" class="catalog-items"></div>
+        </section>
+        <section class="panel">
+          <h2>브라우저 임시보관</h2>
+          <p class="panel-sub">작성 중 임시 저장한 초안입니다</p>
+          <div id="draft-list" class="catalog-items"></div>
+        </section>
+      </aside>
+
+      <div class="studio-main">
+        <!-- STEP 1: 웹 내장 kordoc 공문 즉시 파싱 -->
+        <section class="panel" aria-labelledby="step1-title">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <h2 id="step1-title">1. 접수 공문 파일 바로 분석 (웹 내장 kordoc)</h2>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-attach-source-doc" hidden>방금 분석한 원본 공문도 첨부파일에 추가</button>
+          </div>
+          <p class="panel-sub">접수된 공문 PDF·HWPX·HWP·DOCX 파일을 선택하면 제목·일정·병합 표·항목 위계를 공문 원형 그대로 즉시 추출합니다.</p>
+
+          <label class="kordoc-dropzone" id="kordoc-dropzone" for="gongmun-file-input">
+            <span class="dropzone-title">공문 파일(PDF · HWPX · HWP · DOCX) 끌어다 놓기 또는 클릭하여 선택</span>
+            <span class="dropzone-desc">별도 PC 프로그램·JSON 변환 없이 웹사이트 안에서 kordoc이 직접 분석합니다 (최대 50MB)</span>
+            <input id="gongmun-file-input" type="file" accept=".pdf,.hwpx,.hwp,.docx,.md,.txt,application/pdf">
+          </label>
+
+          <div class="extract-options" aria-label="공문 추출 범위 및 정제 옵션">
+            <label><input type="checkbox" id="opt-lead" checked> 상단 관련·안내 주문(1·2항) 포함</label>
+            <label><input type="checkbox" id="opt-attach" checked> 말미 붙임 목록(붙임 1~끝.) 표시</label>
+            <label><input type="checkbox" id="opt-footer" checked> 하단 결재선·직인·바닥글 자동 분리</label>
+            <label><input type="checkbox" id="opt-redact" checked> 개인 실명·개별 이메일 비식별화 (대표번호 유지)</label>
+          </div>
+        </section>
+
+        <!-- STEP 2: 공고 기본 정보 & 자동 추출된 신청기간 -->
+        <section class="panel" aria-labelledby="step2-title">
+          <h2 id="step2-title">2. 공문 두문 정보 및 신청 일정</h2>
+          <p class="panel-sub">공문 파일에서 자동으로 채워지며, 필요 시 직접 수정할 수 있습니다.</p>
+
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="f-year">사업연도</label>
+              <input id="f-year" type="number" min="2020" max="2100" required>
+            </div>
+            <div class="form-field">
+              <label for="f-round">공모 차수</label>
+              <input id="f-round" type="text" placeholder="예: 1차 신규과제">
+            </div>
+            <div class="form-field">
+              <label for="f-family">연구유형 분류</label>
+              <input id="f-family" type="text" list="family-datalist" placeholder="예: 리더연구, 신진연구" required>
+              <datalist id="family-datalist"></datalist>
+            </div>
+            <div class="form-field">
+              <label for="f-pinned">게시판 상단 고정</label>
+              <select id="f-pinned">
+                <option value="false">일반 공고</option>
+                <option value="true">주요 공고 (상단 고정)</option>
+              </select>
+            </div>
+
+            <div class="form-field span-2">
+              <label for="f-title">짧은 공고명 (탭·카드 표시용)</label>
+              <input id="f-title" type="text" placeholder="예: 리더연구" required>
+            </div>
+            <div class="form-field span-2">
+              <label for="f-program">상위 사업명</label>
+              <input id="f-program" type="text" placeholder="예: 개인기초연구사업">
+            </div>
+
+            <div class="form-field span-4">
+              <label for="f-full-title">공문 제목 (원문 제목)</label>
+              <input id="f-full-title" type="text" placeholder="예: 2027년도 기초연구사업 1차 신규과제 공모 안내(리더연구)" required>
+            </div>
+
+            <div class="form-field">
+              <label for="f-sender-dept">시행 대학·부서</label>
+              <input id="f-sender-dept" type="text" placeholder="예: 자연과학대학">
+            </div>
+            <div class="form-field">
+              <label for="f-receiver">수신</label>
+              <input id="f-receiver" type="text" placeholder="예: 전체학부(과)">
+            </div>
+            <div class="form-field">
+              <label for="f-exec-num">시행 문서번호</label>
+              <input id="f-exec-num" type="text" placeholder="예: 자연과학대학-58107(2026.11.18.)">
+            </div>
+            <div class="form-field">
+              <label for="f-via">안내 경유·주관기관</label>
+              <input id="f-via" type="text" placeholder="예: 서울대학교 산학협력단 · 자연과학대학">
+            </div>
+          </div>
+
+          <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line-soft);">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <strong style="font-size:0.95rem;">신청기간 일정 (D-Day · 캘린더 연동)</strong>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-subtle btn-sm" id="btn-reextract-sched">본문 '나. 신청기간' 표에서 다시 추출</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-add-sched">+ 일정 행 추가</button>
+              </div>
+            </div>
+            <div id="schedule-rows" class="schedule-rows"></div>
+          </div>
+        </section>
+
+        <!-- STEP 3: 공문 스타일 양면 에디터 + 실시간 공문서 미리보기 -->
+        <section class="panel" aria-labelledby="step3-title">
+          <h2 id="step3-title">3. 공문 본문 작성 · 편집 (실시간 공문서 미리보기)</h2>
+          <p class="panel-sub">공문의 항목 체계(<code>1.</code> → <code>가.</code> → <code>1)</code> → <code>▪</code> / <code>-</code> → <code>※</code> → <code>붙임</code>)와 병합 표(<code>&lt;table&gt;</code>)·밑줄(<code>&lt;u&gt;</code>)을 그대로 지원합니다.</p>
+
+          <div class="gongmun-toolbar" role="toolbar" aria-label="공문 서식 입력 도구">
+            <button type="button" class="tool-btn" data-insert="template">표준 공모 공문 양식 넣기</button>
+            <button type="button" class="tool-btn" data-insert="ga">가. 대항목</button>
+            <button type="button" class="tool-btn" data-insert="paren">1) 세부항목</button>
+            <button type="button" class="tool-btn" data-insert="square">▪ 개조식</button>
+            <button type="button" class="tool-btn" data-insert="dash">- 세목</button>
+            <button type="button" class="tool-btn" data-insert="note">※ 유의사항</button>
+            <button type="button" class="tool-btn" data-insert="underline"><u>밑줄 강조</u></button>
+            <button type="button" class="tool-btn" data-insert="table">+ 공문 병합표 삽입</button>
+            <button type="button" class="tool-btn" data-insert="attach">붙임 · 끝.</button>
+          </div>
+
+          <div class="split-editor">
+            <div>
+              <label class="sr-only" for="f-body">공문 본문 편집</label>
+              <textarea id="f-body" class="editor-textarea" spellcheck="false" placeholder="공문 파일을 올리거나 [표준 공모 공문 양식 넣기] 버튼을 눌러 작성하세요."></textarea>
+            </div>
+            <div class="preview-pane" aria-label="연구자 열람 화면 실시간 미리보기">
+              <div class="gongmun-paper" data-font="serif" id="live-gongmun-preview"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- STEP 4: 첨부파일 & 영문 안내(선택) & 게시 -->
+        <section class="panel" aria-labelledby="step4-title">
+          <h2 id="step4-title">4. 신청요강·서식 첨부파일 및 영문 안내(선택)</h2>
+          <p class="panel-sub">신청요강, 신청서식(ZIP, HWPX, HWP, PDF, DOCX, XLSX 등)을 함께 첨부합니다.</p>
+
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <label class="btn btn-outline btn-sm" for="attachment-input" style="cursor:pointer;">
+              + 첨부파일 추가 선택
+              <input id="attachment-input" type="file" multiple accept=".pdf,.zip,.hwp,.hwpx,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv" hidden>
+            </label>
+            <span style="font-size:0.82rem;color:var(--muted);">여러 파일을 한 번에 선택할 수 있습니다.</span>
+          </div>
+          <ul id="attachment-list" class="upload-list"></ul>
+
+          <details style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line-soft);">
+            <summary style="cursor:pointer;font-weight:700;color:var(--navy);">외국인 교원용 영문 안내 연결·작성 (선택 — 재단 공식 영문 공고 매칭 및 영문 PDF kordoc 추출)</summary>
+            <div style="margin-top:14px;display:flex;flex-direction:column;gap:12px;">
+              <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="btn btn-outline btn-sm" id="btn-match-nrf">재단 공식 영문 공고 자동 매칭</button>
+                <label class="btn btn-subtle btn-sm" for="en-pdf-input" style="cursor:pointer;">
+                  재단 영문 PDF/문서 kordoc 추출
+                  <input id="en-pdf-input" type="file" accept=".pdf,.hwpx,.hwp,.docx,.md,.txt" hidden>
+                </label>
+                <a href="https://eng.nrf.re.kr/page/62a7fecb-959a-4dcb-80ff-11dcd9913d1e" target="_blank" rel="noopener noreferrer" style="font-size:0.85rem;color:var(--navy);text-decoration:underline;">NRF 영문 게시판 열기</a>
+              </div>
+              <p id="nrf-match-msg" style="margin:0;font-size:0.84rem;color:var(--secondary);"></p>
+              <div class="form-grid">
+                <div class="form-field span-2">
+                  <label for="f-en-title">영문 공고명</label>
+                  <input id="f-en-title" type="text" placeholder="e.g., Leader Grants">
+                </div>
+                <div class="form-field span-2">
+                  <label for="f-en-url">재단 영문 공고 출처 URL</label>
+                  <input id="f-en-url" type="url" placeholder="https://eng.nrf.re.kr/page/...">
+                </div>
+                <div class="form-field span-4">
+                  <label for="f-en-summary">영문 요약 소개</label>
+                  <textarea id="f-en-summary" rows="2"></textarea>
+                </div>
+                <div class="form-field span-2">
+                  <label for="f-en-official">재단 공식 영문 발췌 본문 (표·한도 등)</label>
+                  <textarea id="f-en-official" rows="5"></textarea>
+                </div>
+                <div class="form-field span-2">
+                  <label for="f-en-dept">학부 자체 제출 안내 영문 번역</label>
+                  <textarea id="f-en-dept" rows="5"></textarea>
+                </div>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- STEP 5: 원클릭 게시 및 GitHub 동기화 -->
+        <section class="publish-box" aria-labelledby="step5-title">
+          <h2 id="step5-title" style="margin:0 0 6px;font-size:1.1rem;color:var(--navy);">5. 게시판 등록 및 GitHub 원클릭 배포</h2>
+          <p id="publish-desc" style="margin:0;font-size:0.88rem;color:var(--secondary);">
+            현재 작성한 공문과 첨부파일을 게시판에 바로 적용합니다.
+          </p>
+
+          <div class="publish-actions">
+            <button type="button" class="btn btn-primary" id="btn-publish-and-push" hidden>게시판 등록 + GitHub 자동 푸시</button>
+            <button type="button" class="btn btn-primary" id="btn-publish-main">게시판에 바로 등록·적용</button>
+            <button type="button" class="btn btn-outline" id="btn-git-push-only" hidden>현재 로컬 상태 GitHub 푸시</button>
+            <button type="button" class="btn btn-outline" id="btn-save-draft">브라우저 임시보관</button>
+            <button type="button" class="btn btn-subtle" id="btn-export-zip">정적 배포용 ZIP 내보내기</button>
+            <a class="btn btn-subtle" id="btn-view-post" href="index.html" hidden>등록된 게시글 열람 →</a>
+          </div>
+
+          <div id="local-git-options" class="local-git-bar" hidden>
+            <div class="form-field" style="flex:1;min-width:240px;">
+              <label for="f-git-msg">GitHub 커밋 메시지 (선택 — 비워두면 공고명·시각으로 자동 기록)</label>
+              <input id="f-git-msg" type="text" placeholder="예: 2027년도 기초연구사업 신규공고 등록">
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.83rem;color:var(--secondary);cursor:pointer;padding-bottom:6px;">
+              <input type="checkbox" id="opt-force-push">
+              기존 원격 이력 덮어쓰기 (최초 저장소 교체 시 1회 체크)
+            </label>
+          </div>
+
+          <details id="github-sync-details" style="margin-top:16px;padding-top:14px;border-top:1px solid #cbd5e1;">
+            <summary style="cursor:pointer;font-size:0.88rem;font-weight:700;color:var(--secondary);">
+              GitHub 저장소(snumath1946/research-notices) 원격 커밋·배포 연결 (정적 호스팅 사용 시)
+            </summary>
+            <div class="form-grid" style="margin-top:12px;">
+              <div class="form-field">
+                <label for="gh-owner">GitHub 계정</label>
+                <input id="gh-owner" type="text" value="snumath1946">
+              </div>
+              <div class="form-field">
+                <label for="gh-repo">저장소 이름</label>
+                <input id="gh-repo" type="text" value="research-notices">
+              </div>
+              <div class="form-field span-2">
+                <label for="gh-token">Fine-grained Access Token (Contents 읽기·쓰기)</label>
+                <input id="gh-token" type="password" autocomplete="off" placeholder="github_pat_... (메모리에서만 사용, 저장 안 함)">
+              </div>
+            </div>
+            <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-publish-github">GitHub 저장소에 직접 커밋·배포</button>
+              <span id="gh-status-text" style="font-size:0.83rem;color:var(--muted);"></span>
+            </div>
+          </details>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

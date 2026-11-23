@@ -1,0 +1,349 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { Script } from 'node:vm';
+import { mkdir, mkdtemp, readFile, rm, copyFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { handlePortalRequest } from '../server.mjs';
+import { runGitSync } from '../scripts/git-sync.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const rootDir = resolve(__dirname, '..');
+
+await import(join(rootDir, 'dist/assets/gongmun-engine.js'));
+await import(join(rootDir, 'dist/assets/model.js'));
+await import(join(rootDir, 'dist/assets/i18n.js'));
+
+const G = globalThis.GongmunEngine;
+const M = globalThis.ResearchNoticesModel;
+
+/**
+ * In-memory HTTP request/response invoker for handlePortalRequest (runs without TCP socket permissions)
+ */
+async function invokeServer(method, reqUrl, { headers = {}, body = null } = {}) {
+  const chunks = [];
+  if (body !== null && body !== undefined) {
+    chunks.push(
+      Buffer.isBuffer(body)
+        ? body
+        : (body instanceof Uint8Array ? Buffer.from(body) : Buffer.from(String(body)))
+    );
+  }
+  const req = Readable.from(chunks);
+  req.method = method;
+  req.url = reqUrl;
+  req.headers = { host: 'localhost', ...headers };
+  req.socket = { remoteAddress: '127.0.0.1' };
+
+  let statusCode = 200;
+  let resHeaders = {};
+  const outChunks = [];
+
+  let resolveDone;
+  const donePromise = new Promise(r => { resolveDone = r; });
+
+  const res = {
+    writeHead(status, hdrs = {}) {
+      statusCode = status;
+      resHeaders = Object.fromEntries(Object.entries(hdrs).map(([k, v]) => [k.toLowerCase(), v]));
+    },
+    end(chunk) {
+      if (chunk !== undefined && chunk !== null) {
+        outChunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+      resolveDone();
+    }
+  };
+
+  await Promise.all([handlePortalRequest(req, res), donePromise]);
+  const rawBuffer = Buffer.concat(outChunks);
+  return {
+    status: statusCode,
+    headers: resHeaders,
+    buffer: rawBuffer,
+    text: () => rawBuffer.toString('utf8'),
+    json: () => JSON.parse(rawBuffer.toString('utf8'))
+  };
+}
+
+test('1. Seeded catalog contains all 4 SNU 2027 1st-round notices in authentic Gongmun format & privacy-redacted', async () => {
+  const scriptText = await readFile(join(rootDir, 'dist/data/notices.js'), 'utf8');
+  const catalog = M.parseCatalogScript(scriptText);
+  assert.equal(catalog.notices.length, 4);
+
+  const ids = catalog.notices.map(n => n.id);
+  assert.deepEqual(ids, ['2027-leader-r1', '2027-early-career-r1', '2027-deep-focus-r1', '2027-core-r1']);
+
+  for (const notice of catalog.notices) {
+    assert.ok(notice.bodyMarkdown.includes('가. 사업내용'), `${notice.id} missing 가. 사업내용`);
+    assert.ok(notice.bodyMarkdown.includes('나. 신청기간'), `${notice.id} missing 나. 신청기간`);
+    assert.ok(notice.bodyMarkdown.includes('사. 문의처'), `${notice.id} missing 사. 문의처`);
+    assert.ok(notice.bodyMarkdown.includes('rowspan='), `${notice.id} should preserve merged HTML table cells`);
+    assert.ok(notice.bodyMarkdown.includes('<u>'), `${notice.id} should preserve original underline emphasis`);
+    assert.ok(notice.schedules.length >= 1, `${notice.id} should have extracted KST schedules`);
+    assert.ok(!notice.bodyMarkdown.includes('전결 권순덕'), `${notice.id} should strip approval signature table`);
+    assert.ok(!notice.bodyMarkdown.includes('안예린 대리'), `${notice.id} should redact individual staff names`);
+    assert.ok(!notice.bodyMarkdown.includes('김주한'), `${notice.id} should redact personal name next to reg number`);
+
+    const rendered = G.renderGongmunHtml(notice.bodyMarkdown);
+    assert.ok(rendered.includes('class="gm-line gm-ga"'), 'renders 가. section hierarchy');
+    assert.ok(rendered.includes('class="gm-table"'), 'renders Gongmun styled tables');
+    assert.ok(rendered.includes('class="gm-attach"'), 'renders 붙임 block');
+  }
+
+  // Verify Early Career (신진연구) captured its 1-day-earlier internal seal deadline
+  const early = catalog.notices.find(n => n.id === '2027-early-career-r1');
+  assert.equal(early.schedules[0].researcherEnd, '2026-12-08T13:00:00+09:00');
+  assert.equal(early.schedules[0].internalDocEnd, '2026-12-07T13:00:00+09:00');
+});
+
+test('2. Full-stack portal routes, /api/parse-gongmun, attachment upload, CRUD, and HWPX export + browser WASM roundtrip', async () => {
+  const backupCatalogPath = join(rootDir, 'storage/catalog.backup.json');
+  const liveCatalogPath = join(rootDir, 'storage/catalog.json');
+  const distNoticesPath = join(rootDir, 'dist/data/notices.js');
+  const backupDistNoticesPath = join(rootDir, 'storage/notices.backup.js');
+
+  if (existsSync(liveCatalogPath)) await copyFile(liveCatalogPath, backupCatalogPath);
+  if (existsSync(distNoticesPath)) await copyFile(distNoticesPath, backupDistNoticesPath);
+
+  try {
+    // 2a. Health & static pages + WASM MIME type
+    const healthRes = await invokeServer('GET', '/api/health');
+    assert.equal(healthRes.status, 200);
+    const health = healthRes.json();
+    assert.equal(health.ok, true);
+    assert.equal(health.kordocVersion, '4.25.2');
+    assert.equal(health.gitPushAvailable, true);
+
+    const indexRes = await invokeServer('GET', '/');
+    assert.equal(indexRes.status, 200);
+    assert.ok(indexRes.text().includes('수리과학부 연구과제 공모 안내'));
+
+    const adminRes = await invokeServer('GET', '/admin.html');
+    assert.equal(adminRes.status, 200);
+    assert.ok(adminRes.text().includes('접수 공문 파일 바로 분석'));
+    assert.ok(adminRes.text().includes('게시판 등록 + GitHub 자동 푸시'));
+    assert.ok(adminRes.text().includes('admin-lock-gate'));
+
+    const wasmRes = await invokeServer('GET', '/vendor/kordoc/hayro-pdf.wasm');
+    assert.equal(wasmRes.status, 200);
+    assert.equal(wasmRes.headers['content-type'], 'application/wasm');
+    assert.ok(wasmRes.buffer.length > 1000000);
+
+    // 2b. Test /api/parse-gongmun with real SNU PDF
+    const leaderPdf = await readFile(join(rootDir, 'tests/fixtures/2027-leader-r1.pdf'));
+    const parseRes = await invokeServer('POST', '/api/parse-gongmun', {
+      headers: { 'content-type': 'application/pdf' },
+      body: leaderPdf
+    });
+    assert.equal(parseRes.status, 200);
+    const parsedJson = parseRes.json();
+    assert.equal(parsedJson.ok, true);
+    assert.equal(parsedJson.inferred.family, '리더연구');
+    assert.equal(parsedJson.docHeader.execNumber, '자연과학대학-58107(2026.11.18.)');
+    assert.ok(parsedJson.gongmunBody.includes('1) 시스템 관련 문의: IRIS운영단(1877-2041)'));
+    assert.ok(parsedJson.gongmunBody.includes('붙임 1. 공고문 및 과제 신청 요강 각 1부.'));
+
+    // 2c. Test attachment upload + CRUD create + delete
+    const attRes = await invokeServer('POST', '/api/attachments?filename=sample-guide.txt&year=2027&noticeId=2027-test-post', {
+      body: Buffer.from('샘플 신청요강 안내문')
+    });
+    assert.equal(attRes.status, 200);
+    const attJson = attRes.json();
+    assert.equal(attJson.ok, true);
+
+    const dlRes = await invokeServer('GET', `/${attJson.attachment.href}`);
+    assert.equal(dlRes.status, 200);
+    assert.equal(dlRes.text(), '샘플 신청요강 안내문');
+
+    const createRes = await invokeServer('POST', '/api/notices', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        notice: {
+          id: '2027-test-post',
+          year: 2027,
+          title: '테스트 연구사업',
+          fullTitle: '2027년도 테스트 신규과제 공모 안내',
+          family: '테스트연구',
+          round: '1차 신규과제',
+          bodyMarkdown: G.buildStandardTemplate(2027),
+          schedules: parsedJson.inferred.schedules,
+          attachments: [attJson.attachment]
+        }
+      })
+    });
+    assert.equal(createRes.status, 200);
+    const created = createRes.json();
+    assert.equal(created.catalog.notices.length, 5);
+
+    // 2d. Test HWPX export endpoint & roundtrip parse via browser kordoc bundle!
+    const hwpxRes = await invokeServer('POST', '/api/export-hwpx', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(created.notice)
+    });
+    assert.equal(hwpxRes.status, 200);
+    assert.equal(hwpxRes.headers['content-type'], 'application/hwp+zip');
+    assert.ok(hwpxRes.buffer.byteLength > 5000);
+
+    const browserKd = await import(join(rootDir, 'dist/vendor/kordoc/kordoc-browser.mjs'));
+    const roundtripHwpx = await browserKd.parseGongmunBytes(new Uint8Array(hwpxRes.buffer));
+    assert.equal(roundtripHwpx.success, true, `HWPX roundtrip failed: ${roundtripHwpx.error}`);
+    assert.ok(roundtripHwpx.markdown.includes('사업내용'));
+
+    // Also verify browser kordoc parses real SNU PDFs with Hancom PUA symbols (▪ and ①②③④) & merged tables intact!
+    const roundtripPdf = await browserKd.parseGongmunBytes(new Uint8Array(leaderPdf));
+    assert.equal(roundtripPdf.success, true);
+    const gmFromBrowser = G.extractGongmunFromKordoc(roundtripPdf);
+    assert.ok(gmFromBrowser.gongmunBody.includes('▪'));
+    assert.ok(gmFromBrowser.gongmunBody.includes('rowspan='));
+
+    const earlyPdf = await readFile(join(rootDir, 'tests/fixtures/2027-early-career-r1.pdf'));
+    const roundtripEarly = await browserKd.parseGongmunBytes(new Uint8Array(earlyPdf));
+    assert.equal(roundtripEarly.success, true);
+    const gmEarlyBrowser = G.extractGongmunFromKordoc(roundtripEarly);
+    assert.ok(gmEarlyBrowser.gongmunBody.includes('①'));
+    assert.ok(gmEarlyBrowser.gongmunBody.includes('②'));
+
+    // Cleanup test notice & test attachment
+    const delRes = await invokeServer('DELETE', '/api/notices/2027-test-post');
+    assert.equal(delRes.status, 200);
+    await rm(join(rootDir, 'dist/files/2027/2027-test-post'), { recursive: true, force: true });
+  } finally {
+    if (existsSync(backupCatalogPath)) {
+      await copyFile(backupCatalogPath, liveCatalogPath);
+      await rm(backupCatalogPath, { force: true });
+    }
+    if (existsSync(backupDistNoticesPath)) {
+      await copyFile(backupDistNoticesPath, distNoticesPath);
+      await rm(backupDistNoticesPath, { force: true });
+    }
+  }
+});
+
+test('3. All frontend classic scripts pass JS syntax validation cleanly', async () => {
+  const classicAssets = [
+    'dist/assets/gongmun-engine.js',
+    'dist/assets/model.js',
+    'dist/assets/i18n.js',
+    'dist/assets/draft-store.js',
+    'dist/assets/github-store.js',
+    'dist/assets/app.js',
+    'dist/data/notices.js',
+    'dist/data/admin-lock.js'
+  ];
+  for (const rel of classicAssets) {
+    const code = await readFile(join(rootDir, rel), 'utf8');
+    assert.doesNotThrow(() => new Script(code, { filename: rel }), `Syntax check failed for ${rel}`);
+  }
+});
+
+test('4. Admin password protection (PBKDF2 + HttpOnly cookie + static lock sync) & Git auto-sync engine', async () => {
+  const authStoragePath = join(rootDir, 'storage/admin-auth.json');
+  const distLockPath = join(rootDir, 'dist/data/admin-lock.js');
+  const backupLock = await readFile(distLockPath, 'utf8');
+
+  try {
+    // 4a. Enable admin password via local /api/auth/setup
+    const setupRes = await invokeServer('POST', '/api/auth/setup', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        password: 'snu-math-test-pw-2027',
+        syncStaticLock: true,
+        hideEntryButtonsForGuests: true
+      })
+    });
+    assert.equal(setupRes.status, 200);
+    const setupJson = setupRes.json();
+    assert.equal(setupJson.authRequired, true);
+    assert.ok(setupRes.headers['set-cookie']?.includes('snu_notice_admin='));
+
+    // Verify dist/data/admin-lock.js received PBKDF2 hash (and NOT plaintext password)
+    const lockJsContent = await readFile(distLockPath, 'utf8');
+    assert.ok(lockJsContent.includes('"enabled": true'));
+    assert.ok(lockJsContent.includes('PBKDF2-SHA256'));
+    assert.ok(!lockJsContent.includes('snu-math-test-pw-2027'));
+
+    // 4b. Unauthenticated calls to protected endpoints must be rejected with 401
+    const unauthHealth = await invokeServer('GET', '/api/health');
+    assert.equal(unauthHealth.json().authRequired, true);
+    assert.equal(unauthHealth.json().authenticated, false);
+
+    const unauthPost = await invokeServer('POST', '/api/notices', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ notice: { title: '차단 테스트', bodyMarkdown: '본문' } })
+    });
+    assert.equal(unauthPost.status, 401);
+
+    const unauthParse = await invokeServer('POST', '/api/parse-gongmun', {
+      body: Buffer.from('dummy')
+    });
+    assert.equal(unauthParse.status, 401);
+
+    // 4c. Wrong password returns 401; right password returns session cookie
+    const badLogin = await invokeServer('POST', '/api/auth/login', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: 'wrong-password' })
+    });
+    assert.equal(badLogin.status, 401);
+
+    const goodLogin = await invokeServer('POST', '/api/auth/login', {
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: 'snu-math-test-pw-2027' })
+    });
+    assert.equal(goodLogin.status, 200);
+    const cookieHeader = goodLogin.headers['set-cookie'].split(';')[0];
+
+    const authHealth = await invokeServer('GET', '/api/health', {
+      headers: { cookie: cookieHeader }
+    });
+    assert.equal(authHealth.json().authenticated, true);
+
+    // 4d. Disable password while authenticated -> restores clean unlocked default
+    const disableRes = await invokeServer('POST', '/api/auth/setup', {
+      headers: { 'content-type': 'application/json', cookie: cookieHeader },
+      body: JSON.stringify({ disable: true })
+    });
+    assert.equal(disableRes.status, 200);
+    assert.equal(disableRes.json().authRequired, false);
+    assert.equal(existsSync(authStoragePath), false);
+
+    // 4e. Test runGitSync auto-init, catalog sync & commit in isolated temp directory
+    const tempRepo = await mkdtemp(join(tmpdir(), 'snu-git-sync-test-'));
+    try {
+      await mkdir(join(tempRepo, 'dist/data'), { recursive: true });
+      await mkdir(join(tempRepo, 'dist/assets'), { recursive: true });
+      await mkdir(join(tempRepo, 'storage'), { recursive: true });
+      await copyFile(join(rootDir, 'dist/assets/model.js'), join(tempRepo, 'dist/assets/model.js'));
+      await writeFile(join(tempRepo, '.gitignore'), 'storage/\n', 'utf8');
+      await writeFile(
+        join(tempRepo, 'storage/catalog.json'),
+        JSON.stringify({
+          meta: { title: '연구과제 공모 안내', repository: 'snumath1946/research-notices' },
+          notices: [{ id: '2027-sample', year: 2027, title: '자동푸시 테스트', bodyMarkdown: '1. 관련' }]
+        }, null, 2),
+        'utf8'
+      );
+
+      const syncRes = await runGitSync({ rootDir: tempRepo, skipPush: true });
+      assert.equal(syncRes.ok, true);
+      assert.equal(syncRes.initialized, true);
+      assert.equal(syncRes.committed, true);
+      assert.ok(syncRes.commitSha.length >= 7);
+      assert.ok(existsSync(join(tempRepo, 'dist/data/notices.js')));
+      assert.ok(syncRes.commitMessage.includes('연구과제 공모 안내 게시판 업데이트'));
+
+      // Second run with no changes should cleanly report committed: false
+      const secondSync = await runGitSync({ rootDir: tempRepo, skipPush: true });
+      assert.equal(secondSync.ok, true);
+      assert.equal(secondSync.committed, false);
+    } finally {
+      await rm(tempRepo, { recursive: true, force: true });
+    }
+  } finally {
+    await rm(authStoragePath, { force: true });
+    await writeFile(distLockPath, backupLock, 'utf8');
+  }
+});
