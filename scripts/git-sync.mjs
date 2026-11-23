@@ -1,7 +1,10 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { stdin, stdout } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -17,16 +20,100 @@ function buildGithubRemote(slug) {
   return ['https:', '', 'github.com', `${clean}.git`].join('/');
 }
 
-async function git(cwd, args) {
-  const { stdout, stderr } = await execFileAsync('git', args, {
+function baseGitEnv(extraEnv = {}) {
+  return {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: '0',
+    PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || '/usr/bin:/bin'}`,
+    ...extraEnv
+  };
+}
+
+async function git(cwd, args, extraEnv = {}) {
+  const { stdout: out, stderr: err } = await execFileAsync('git', args, {
     cwd,
-    env: {
-      ...process.env,
-      PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH || '/usr/bin:/bin'}`
-    },
+    env: baseGitEnv(extraEnv),
     maxBuffer: 10 * 1024 * 1024
   });
-  return { stdout: stdout.trim(), stderr: stderr.trim() };
+  return { stdout: out.trim(), stderr: err.trim() };
+}
+
+function runGitCredentialAction(cwd, action, payloadText) {
+  return new Promise((resolveDone, rejectDone) => {
+    const child = spawn('git', ['credential', action], {
+      cwd,
+      env: baseGitEnv(),
+      stdio: ['pipe', 'ignore', 'pipe']
+    });
+    let errBuf = '';
+    child.stderr.on('data', d => { errBuf += d.toString('utf8'); });
+    child.on('error', rejectDone);
+    child.on('close', code => {
+      if (code === 0) resolveDone();
+      else rejectDone(new Error(errBuf.trim() || `git credential ${action} exited with ${code}`));
+    });
+    child.stdin.write(payloadText);
+    child.stdin.end();
+  });
+}
+
+async function saveCredentialsToMacKeychain(cwd, username, token) {
+  await runGitCredentialAction(cwd, 'reject', 'protocol=https\nhost=github.com\n\n').catch(() => {});
+  await runGitCredentialAction(
+    cwd,
+    'approve',
+    `protocol=https\nhost=github.com\nusername=${username}\npassword=${token}\n\n`
+  );
+}
+
+async function pushWithExplicitCredentials(cwd, pushArgs, username, token) {
+  const askpassDir = await mkdtemp(join(tmpdir(), 'snu-askpass-'));
+  const askpassScript = join(askpassDir, 'askpass.sh');
+  const scriptBody = [
+    '#!/bin/sh',
+    'case "$1" in',
+    '  *Username*|*username*) printf "%s\\n" "$SNU_GIT_USER" ;;',
+    '  *) printf "%s\\n" "$SNU_GIT_TOKEN" ;;',
+    'esac',
+    ''
+  ].join('\n');
+
+  await writeFile(askpassScript, scriptBody, 'utf8');
+  await chmod(askpassScript, 0o700);
+
+  try {
+    await git(
+      cwd,
+      ['-c', 'credential.helper=', ...pushArgs],
+      {
+        GIT_ASKPASS: askpassScript,
+        SSH_ASKPASS: askpassScript,
+        DISPLAY: '1',
+        SNU_GIT_USER: username,
+        SNU_GIT_TOKEN: token
+      }
+    );
+  } finally {
+    await rm(askpassDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function promptGithubCredentialsInteractive(defaultUser = 'snumath1946') {
+  const rl = createInterface({ input: stdin, output: stdout });
+  try {
+    console.log('\n============================================================');
+    console.log(' GitHub 첫 배포 인증 등록 (1회만 입력하면 Mac 키체인에 저장됩니다)');
+    console.log('============================================================');
+    const userAns = (await rl.question(`1) GitHub 아이디 입력 [그냥 엔터 누르면 ${defaultUser}]: `)).trim();
+    const username = userAns || defaultUser;
+    const tokenAns = (await rl.question('2) 발급받은 GitHub 토큰(github_pat_... 또는 ghp_...) 붙여넣기 후 엔터: ')).trim();
+    if (!tokenAns) {
+      throw new Error('토큰이 입력되지 않았습니다. GitHub에서 발급한 github_pat_... 코드를 복사해 붙여넣어 주세요.');
+    }
+    return { username, token: tokenAns };
+  } finally {
+    rl.close();
+  }
 }
 
 async function syncCatalogAndReadSlug(rootDir) {
@@ -82,15 +169,21 @@ function buildAutoCommitMessage(statusLines) {
   return `웹 포털 업데이트 (${now} KST)`;
 }
 
+function isAuthErrorText(errText) {
+  return /Authentication failed|could not read Username|could not read Password|Permission denied|terminal prompts disabled|403|401/i.test(errText);
+}
+
 export async function runGitSync({
   rootDir = defaultRootDir,
   remoteUrl = process.env.GIT_REMOTE_URL || '',
   branch = process.env.GIT_BRANCH || DEFAULT_BRANCH,
   message = '',
   forcePush = false,
-  skipPush = false
+  skipPush = false,
+  interactive = false
 } = {}) {
   const repoSlug = await syncCatalogAndReadSlug(rootDir);
+  const defaultOwner = repoSlug.split('/')[0] || 'snumath1946';
   const targetRemote = remoteUrl || buildGithubRemote(repoSlug);
 
   let initialized = false;
@@ -178,10 +271,33 @@ export async function runGitSync({
           '원격 GitHub 저장소에 다른 이력이 있어 자동 병합이 중단되었습니다. 기존 저장소를 새 웹사이트로 처음 교체할 때는 [기존 원격 이력 덮어쓰기(최초 교체 시)]를 켜거나 `npm run push:force`를 1회 실행해 주세요.'
         );
       }
-    } else if (/Authentication failed|could not read Username|Permission denied|403/i.test(errText)) {
-      throw new Error(
-        'GitHub 로그인 인증이 필요합니다. 터미널에서 `gh auth login`을 실행하거나, macOS 키체인에 GitHub Personal Access Token을 1회 등록해 주세요.'
-      );
+    } else if (isAuthErrorText(errText)) {
+      if (interactive && stdin.isTTY) {
+        const { username, token } = await promptGithubCredentialsInteractive(defaultOwner);
+        console.log('\nGitHub 원격 저장소로 푸시하고 키체인에 인증 정보를 등록하는 중입니다...');
+        try {
+          await pushWithExplicitCredentials(rootDir, pushArgs, username, token);
+          await saveCredentialsToMacKeychain(rootDir, username, token).catch(() => {});
+          console.log('[키체인 등록 완료] 이제 다음번부터는 토큰 입력 없이 자동 푸시됩니다.');
+        } catch (retryErr) {
+          const retryText = `${retryErr?.stderr || ''} ${retryErr?.message || ''}`;
+          if (/403|Permission to .* denied|Write access to repository not granted/i.test(retryText)) {
+            throw new Error(
+              '입력하신 토큰에 저장소 쓰기 권한이 없습니다. GitHub에서 Fine-grained Token 발급 시 Repository access에 `snumath1946/research-notices`를 선택하고 Permissions의 `Contents`를 `Read and write`로 설정했는지 확인해 주세요.'
+            );
+          }
+          if (/401|Invalid username or token|Authentication failed|Bad credentials/i.test(retryText)) {
+            throw new Error(
+              'GitHub 아이디 또는 토큰 문자열이 일치하지 않습니다. 일반 로그인 비밀번호가 아닌 `github_pat_...` (또는 `ghp_...`) 토큰 전체를 정확히 복사해 붙여넣었는지 확인해 주세요.'
+            );
+          }
+          throw new Error(`GitHub 푸시 실패: ${retryText.trim()}`);
+        }
+      } else {
+        throw new Error(
+          'GitHub 최초 1회 토큰 등록이 필요합니다. 터미널에서 `npm run push:force` (또는 `GitHub-자동배포.command` 더블클릭)를 실행해 토큰을 1회 입력해 주세요.'
+        );
+      }
     } else {
       throw new Error(`GitHub 푸시 실패: ${(pushErr?.stderr || pushErr?.message || '원격 연결을 확인해 주세요.').trim()}`);
     }
@@ -210,7 +326,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const msgIdx = args.indexOf('-m');
   const customMsg = msgIdx >= 0 ? (args[msgIdx + 1] || '') : args.filter(a => !a.startsWith('-')).join(' ');
 
-  runGitSync({ message: customMsg, forcePush, skipPush })
+  runGitSync({ message: customMsg, forcePush, skipPush, interactive: true })
     .then(res => {
       console.log(`\n[성공] ${res.summary}`);
       console.log(` - 원격 저장소: ${res.remoteUrl} (${res.branch})\n`);
