@@ -20,6 +20,34 @@ await import(join(rootDir, 'dist/assets/i18n.js'));
 const G = globalThis.GongmunEngine;
 const M = globalThis.ResearchNoticesModel;
 
+const UNLOCKED_LOCK_JS = `window.ResearchNoticesAdminLock = {\n  "enabled": false,\n  "hideEntryButtonsForGuests": true,\n  "algorithm": "PBKDF2-SHA256",\n  "iterations": 120000,\n  "saltHex": "",\n  "hashHex": "",\n  "updatedAt": null\n};\n`;
+
+/**
+ * Temporarily resets admin auth files for isolated test execution and restores user's real auth files afterward.
+ */
+async function withTemporaryUnlockedAuth(fn) {
+  const authStoragePath = join(rootDir, 'storage/admin-auth.json');
+  const distLockPath = join(rootDir, 'dist/data/admin-lock.js');
+  const hadAuthStorage = existsSync(authStoragePath);
+  const backupAuthStorage = hadAuthStorage ? await readFile(authStoragePath, 'utf8') : null;
+  const backupLock = existsSync(distLockPath) ? await readFile(distLockPath, 'utf8') : UNLOCKED_LOCK_JS;
+
+  await rm(authStoragePath, { force: true });
+  await writeFile(distLockPath, UNLOCKED_LOCK_JS, 'utf8');
+
+  try {
+    return await fn({ authStoragePath, distLockPath });
+  } finally {
+    if (hadAuthStorage && backupAuthStorage !== null) {
+      await mkdir(dirname(authStoragePath), { recursive: true });
+      await writeFile(authStoragePath, backupAuthStorage, 'utf8');
+    } else {
+      await rm(authStoragePath, { force: true });
+    }
+    await writeFile(distLockPath, backupLock, 'utf8');
+  }
+}
+
 /**
  * In-memory HTTP request/response invoker for handlePortalRequest (runs without TCP socket permissions)
  */
@@ -94,133 +122,128 @@ test('1. Seeded catalog contains all 4 SNU 2027 1st-round notices in authentic G
     assert.ok(rendered.includes('class="gm-attach"'), 'renders 붙임 block');
   }
 
-  // Verify Early Career (신진연구) captured its 1-day-earlier internal seal deadline
   const early = catalog.notices.find(n => n.id === '2027-early-career-r1');
   assert.equal(early.schedules[0].researcherEnd, '2026-12-08T13:00:00+09:00');
   assert.equal(early.schedules[0].internalDocEnd, '2026-12-07T13:00:00+09:00');
 });
 
 test('2. Full-stack portal routes, /api/parse-gongmun, attachment upload, CRUD, and HWPX export + browser WASM roundtrip', async () => {
-  const backupCatalogPath = join(rootDir, 'storage/catalog.backup.json');
-  const liveCatalogPath = join(rootDir, 'storage/catalog.json');
-  const distNoticesPath = join(rootDir, 'dist/data/notices.js');
-  const backupDistNoticesPath = join(rootDir, 'storage/notices.backup.js');
+  await withTemporaryUnlockedAuth(async () => {
+    const backupCatalogPath = join(rootDir, 'storage/catalog.backup.json');
+    const liveCatalogPath = join(rootDir, 'storage/catalog.json');
+    const distNoticesPath = join(rootDir, 'dist/data/notices.js');
+    const backupDistNoticesPath = join(rootDir, 'storage/notices.backup.js');
 
-  if (existsSync(liveCatalogPath)) await copyFile(liveCatalogPath, backupCatalogPath);
-  if (existsSync(distNoticesPath)) await copyFile(distNoticesPath, backupDistNoticesPath);
+    if (existsSync(liveCatalogPath)) await copyFile(liveCatalogPath, backupCatalogPath);
+    if (existsSync(distNoticesPath)) await copyFile(distNoticesPath, backupDistNoticesPath);
 
-  try {
-    // 2a. Health & static pages + WASM MIME type
-    const healthRes = await invokeServer('GET', '/api/health');
-    assert.equal(healthRes.status, 200);
-    const health = healthRes.json();
-    assert.equal(health.ok, true);
-    assert.equal(health.kordocVersion, '4.25.2');
-    assert.equal(health.gitPushAvailable, true);
+    try {
+      const healthRes = await invokeServer('GET', '/api/health');
+      assert.equal(healthRes.status, 200);
+      const health = healthRes.json();
+      assert.equal(health.ok, true);
+      assert.equal(health.kordocVersion, '4.25.2');
+      assert.equal(health.gitPushAvailable, true);
 
-    const indexRes = await invokeServer('GET', '/');
-    assert.equal(indexRes.status, 200);
-    assert.ok(indexRes.text().includes('수리과학부 연구과제 공모 안내'));
+      const indexRes = await invokeServer('GET', '/');
+      assert.equal(indexRes.status, 200);
+      assert.ok(indexRes.text().includes('수리과학부 연구과제 공모 안내'));
 
-    const adminRes = await invokeServer('GET', '/admin.html');
-    assert.equal(adminRes.status, 200);
-    assert.ok(adminRes.text().includes('접수 공문 파일 바로 분석'));
-    assert.ok(adminRes.text().includes('게시판 등록 + GitHub 자동 푸시'));
-    assert.ok(adminRes.text().includes('admin-lock-gate'));
+      const adminRes = await invokeServer('GET', '/admin.html');
+      assert.equal(adminRes.status, 200);
+      assert.ok(adminRes.text().includes('접수 공문 파일 바로 분석'));
+      assert.ok(adminRes.text().includes('게시판 등록 + GitHub 자동 푸시'));
+      assert.ok(adminRes.text().includes('admin-lock-gate'));
 
-    const wasmRes = await invokeServer('GET', '/vendor/kordoc/hayro-pdf.wasm');
-    assert.equal(wasmRes.status, 200);
-    assert.equal(wasmRes.headers['content-type'], 'application/wasm');
-    assert.ok(wasmRes.buffer.length > 1000000);
+      const wasmRes = await invokeServer('GET', '/vendor/kordoc/hayro-pdf.wasm');
+      assert.equal(wasmRes.status, 200);
+      assert.equal(wasmRes.headers['content-type'], 'application/wasm');
+      assert.ok(wasmRes.buffer.length > 1000000);
 
-    // 2b. Test /api/parse-gongmun with real SNU PDF
-    const leaderPdf = await readFile(join(rootDir, 'tests/fixtures/2027-leader-r1.pdf'));
-    const parseRes = await invokeServer('POST', '/api/parse-gongmun', {
-      headers: { 'content-type': 'application/pdf' },
-      body: leaderPdf
-    });
-    assert.equal(parseRes.status, 200);
-    const parsedJson = parseRes.json();
-    assert.equal(parsedJson.ok, true);
-    assert.equal(parsedJson.inferred.family, '리더연구');
-    assert.equal(parsedJson.docHeader.execNumber, '자연과학대학-58107(2026.11.18.)');
-    assert.ok(parsedJson.gongmunBody.includes('1) 시스템 관련 문의: IRIS운영단(1877-2041)'));
-    assert.ok(parsedJson.gongmunBody.includes('붙임 1. 공고문 및 과제 신청 요강 각 1부.'));
+      const leaderPdf = await readFile(join(rootDir, 'tests/fixtures/2027-leader-r1.pdf'));
+      const parseRes = await invokeServer('POST', '/api/parse-gongmun', {
+        headers: { 'content-type': 'application/pdf' },
+        body: leaderPdf
+      });
+      assert.equal(parseRes.status, 200);
+      const parsedJson = parseRes.json();
+      assert.equal(parsedJson.ok, true);
+      assert.equal(parsedJson.inferred.family, '리더연구');
+      assert.equal(parsedJson.docHeader.execNumber, '자연과학대학-58107(2026.11.18.)');
+      assert.ok(parsedJson.gongmunBody.includes('1) 시스템 관련 문의: IRIS운영단(1877-2041)'));
+      assert.ok(parsedJson.gongmunBody.includes('붙임 1. 공고문 및 과제 신청 요강 각 1부.'));
 
-    // 2c. Test attachment upload + CRUD create + delete
-    const attRes = await invokeServer('POST', '/api/attachments?filename=sample-guide.txt&year=2027&noticeId=2027-test-post', {
-      body: Buffer.from('샘플 신청요강 안내문')
-    });
-    assert.equal(attRes.status, 200);
-    const attJson = attRes.json();
-    assert.equal(attJson.ok, true);
+      const attRes = await invokeServer('POST', '/api/attachments?filename=sample-guide.txt&year=2027&noticeId=2027-test-post', {
+        body: Buffer.from('샘플 신청요강 안내문')
+      });
+      assert.equal(attRes.status, 200);
+      const attJson = attRes.json();
+      assert.equal(attJson.ok, true);
 
-    const dlRes = await invokeServer('GET', `/${attJson.attachment.href}`);
-    assert.equal(dlRes.status, 200);
-    assert.equal(dlRes.text(), '샘플 신청요강 안내문');
+      const dlRes = await invokeServer('GET', `/${attJson.attachment.href}`);
+      assert.equal(dlRes.status, 200);
+      assert.equal(dlRes.text(), '샘플 신청요강 안내문');
 
-    const createRes = await invokeServer('POST', '/api/notices', {
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        notice: {
-          id: '2027-test-post',
-          year: 2027,
-          title: '테스트 연구사업',
-          fullTitle: '2027년도 테스트 신규과제 공모 안내',
-          family: '테스트연구',
-          round: '1차 신규과제',
-          bodyMarkdown: G.buildStandardTemplate(2027),
-          schedules: parsedJson.inferred.schedules,
-          attachments: [attJson.attachment]
-        }
-      })
-    });
-    assert.equal(createRes.status, 200);
-    const created = createRes.json();
-    assert.equal(created.catalog.notices.length, 5);
+      const createRes = await invokeServer('POST', '/api/notices', {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          notice: {
+            id: '2027-test-post',
+            year: 2027,
+            title: '테스트 연구사업',
+            fullTitle: '2027년도 테스트 신규과제 공모 안내',
+            family: '테스트연구',
+            round: '1차 신규과제',
+            bodyMarkdown: G.buildStandardTemplate(2027),
+            schedules: parsedJson.inferred.schedules,
+            attachments: [attJson.attachment]
+          }
+        })
+      });
+      assert.equal(createRes.status, 200);
+      const created = createRes.json();
+      assert.equal(created.catalog.notices.length, 5);
 
-    // 2d. Test HWPX export endpoint & roundtrip parse via browser kordoc bundle!
-    const hwpxRes = await invokeServer('POST', '/api/export-hwpx', {
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(created.notice)
-    });
-    assert.equal(hwpxRes.status, 200);
-    assert.equal(hwpxRes.headers['content-type'], 'application/hwp+zip');
-    assert.ok(hwpxRes.buffer.byteLength > 5000);
+      const hwpxRes = await invokeServer('POST', '/api/export-hwpx', {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(created.notice)
+      });
+      assert.equal(hwpxRes.status, 200);
+      assert.equal(hwpxRes.headers['content-type'], 'application/hwp+zip');
+      assert.ok(hwpxRes.buffer.byteLength > 5000);
 
-    const browserKd = await import(join(rootDir, 'dist/vendor/kordoc/kordoc-browser.mjs'));
-    const roundtripHwpx = await browserKd.parseGongmunBytes(new Uint8Array(hwpxRes.buffer));
-    assert.equal(roundtripHwpx.success, true, `HWPX roundtrip failed: ${roundtripHwpx.error}`);
-    assert.ok(roundtripHwpx.markdown.includes('사업내용'));
+      const browserKd = await import(join(rootDir, 'dist/vendor/kordoc/kordoc-browser.mjs'));
+      const roundtripHwpx = await browserKd.parseGongmunBytes(new Uint8Array(hwpxRes.buffer));
+      assert.equal(roundtripHwpx.success, true, `HWPX roundtrip failed: ${roundtripHwpx.error}`);
+      assert.ok(roundtripHwpx.markdown.includes('사업내용'));
 
-    // Also verify browser kordoc parses real SNU PDFs with Hancom PUA symbols (▪ and ①②③④) & merged tables intact!
-    const roundtripPdf = await browserKd.parseGongmunBytes(new Uint8Array(leaderPdf));
-    assert.equal(roundtripPdf.success, true);
-    const gmFromBrowser = G.extractGongmunFromKordoc(roundtripPdf);
-    assert.ok(gmFromBrowser.gongmunBody.includes('▪'));
-    assert.ok(gmFromBrowser.gongmunBody.includes('rowspan='));
+      const roundtripPdf = await browserKd.parseGongmunBytes(new Uint8Array(leaderPdf));
+      assert.equal(roundtripPdf.success, true);
+      const gmFromBrowser = G.extractGongmunFromKordoc(roundtripPdf);
+      assert.ok(gmFromBrowser.gongmunBody.includes('▪'));
+      assert.ok(gmFromBrowser.gongmunBody.includes('rowspan='));
 
-    const earlyPdf = await readFile(join(rootDir, 'tests/fixtures/2027-early-career-r1.pdf'));
-    const roundtripEarly = await browserKd.parseGongmunBytes(new Uint8Array(earlyPdf));
-    assert.equal(roundtripEarly.success, true);
-    const gmEarlyBrowser = G.extractGongmunFromKordoc(roundtripEarly);
-    assert.ok(gmEarlyBrowser.gongmunBody.includes('①'));
-    assert.ok(gmEarlyBrowser.gongmunBody.includes('②'));
+      const earlyPdf = await readFile(join(rootDir, 'tests/fixtures/2027-early-career-r1.pdf'));
+      const roundtripEarly = await browserKd.parseGongmunBytes(new Uint8Array(earlyPdf));
+      assert.equal(roundtripEarly.success, true);
+      const gmEarlyBrowser = G.extractGongmunFromKordoc(roundtripEarly);
+      assert.ok(gmEarlyBrowser.gongmunBody.includes('①'));
+      assert.ok(gmEarlyBrowser.gongmunBody.includes('②'));
 
-    // Cleanup test notice & test attachment
-    const delRes = await invokeServer('DELETE', '/api/notices/2027-test-post');
-    assert.equal(delRes.status, 200);
-    await rm(join(rootDir, 'dist/files/2027/2027-test-post'), { recursive: true, force: true });
-  } finally {
-    if (existsSync(backupCatalogPath)) {
-      await copyFile(backupCatalogPath, liveCatalogPath);
-      await rm(backupCatalogPath, { force: true });
+      const delRes = await invokeServer('DELETE', '/api/notices/2027-test-post');
+      assert.equal(delRes.status, 200);
+      await rm(join(rootDir, 'dist/files/2027/2027-test-post'), { recursive: true, force: true });
+    } finally {
+      if (existsSync(backupCatalogPath)) {
+        await copyFile(backupCatalogPath, liveCatalogPath);
+        await rm(backupCatalogPath, { force: true });
+      }
+      if (existsSync(backupDistNoticesPath)) {
+        await copyFile(backupDistNoticesPath, distNoticesPath);
+        await rm(backupDistNoticesPath, { force: true });
+      }
     }
-    if (existsSync(backupDistNoticesPath)) {
-      await copyFile(backupDistNoticesPath, distNoticesPath);
-      await rm(backupDistNoticesPath, { force: true });
-    }
-  }
+  });
 });
 
 test('3. All frontend classic scripts pass JS syntax validation cleanly', async () => {
@@ -241,12 +264,7 @@ test('3. All frontend classic scripts pass JS syntax validation cleanly', async 
 });
 
 test('4. Admin password protection (PBKDF2 + HttpOnly cookie + static lock sync) & Git auto-sync engine', async () => {
-  const authStoragePath = join(rootDir, 'storage/admin-auth.json');
-  const distLockPath = join(rootDir, 'dist/data/admin-lock.js');
-  const backupLock = await readFile(distLockPath, 'utf8');
-
-  try {
-    // 4a. Enable admin password via local /api/auth/setup
+  await withTemporaryUnlockedAuth(async ({ authStoragePath, distLockPath }) => {
     const setupRes = await invokeServer('POST', '/api/auth/setup', {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -260,13 +278,11 @@ test('4. Admin password protection (PBKDF2 + HttpOnly cookie + static lock sync)
     assert.equal(setupJson.authRequired, true);
     assert.ok(setupRes.headers['set-cookie']?.includes('snu_notice_admin='));
 
-    // Verify dist/data/admin-lock.js received PBKDF2 hash (and NOT plaintext password)
     const lockJsContent = await readFile(distLockPath, 'utf8');
     assert.ok(lockJsContent.includes('"enabled": true'));
     assert.ok(lockJsContent.includes('PBKDF2-SHA256'));
     assert.ok(!lockJsContent.includes('snu-math-test-pw-2027'));
 
-    // 4b. Unauthenticated calls to protected endpoints must be rejected with 401
     const unauthHealth = await invokeServer('GET', '/api/health');
     assert.equal(unauthHealth.json().authRequired, true);
     assert.equal(unauthHealth.json().authenticated, false);
@@ -282,7 +298,6 @@ test('4. Admin password protection (PBKDF2 + HttpOnly cookie + static lock sync)
     });
     assert.equal(unauthParse.status, 401);
 
-    // 4c. Wrong password returns 401; right password returns session cookie
     const badLogin = await invokeServer('POST', '/api/auth/login', {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ password: 'wrong-password' })
@@ -301,7 +316,6 @@ test('4. Admin password protection (PBKDF2 + HttpOnly cookie + static lock sync)
     });
     assert.equal(authHealth.json().authenticated, true);
 
-    // 4d. Disable password while authenticated -> restores clean unlocked default
     const disableRes = await invokeServer('POST', '/api/auth/setup', {
       headers: { 'content-type': 'application/json', cookie: cookieHeader },
       body: JSON.stringify({ disable: true })
@@ -310,7 +324,6 @@ test('4. Admin password protection (PBKDF2 + HttpOnly cookie + static lock sync)
     assert.equal(disableRes.json().authRequired, false);
     assert.equal(existsSync(authStoragePath), false);
 
-    // 4e. Test runGitSync auto-init, catalog sync & commit in isolated temp directory
     const tempRepo = await mkdtemp(join(tmpdir(), 'snu-git-sync-test-'));
     try {
       await mkdir(join(tempRepo, 'dist/data'), { recursive: true });
@@ -335,15 +348,11 @@ test('4. Admin password protection (PBKDF2 + HttpOnly cookie + static lock sync)
       assert.ok(existsSync(join(tempRepo, 'dist/data/notices.js')));
       assert.ok(syncRes.commitMessage.includes('연구과제 공모 안내 게시판 업데이트'));
 
-      // Second run with no changes should cleanly report committed: false
       const secondSync = await runGitSync({ rootDir: tempRepo, skipPush: true });
       assert.equal(secondSync.ok, true);
       assert.equal(secondSync.committed, false);
     } finally {
       await rm(tempRepo, { recursive: true, force: true });
     }
-  } finally {
-    await rm(authStoragePath, { force: true });
-    await writeFile(distLockPath, backupLock, 'utf8');
-  }
+  });
 });
