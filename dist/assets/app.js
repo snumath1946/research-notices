@@ -252,16 +252,28 @@
         return;
       }
 
+      const revisionBadge = n => {
+        const revs = Array.isArray(n.revisions) ? n.revisions : [];
+        if (!revs.length) return '';
+        const latest = revs[revs.length - 1];
+        const revNum = latest.revNumber || revs.length;
+        const shortDate = latest.date ? String(latest.date).slice(5).replace('-', '.') + '.' : '';
+        const label = isEn
+          ? `Amended (Rev.${revNum}${shortDate ? ' · ' + shortDate : ''})`
+          : `수정공고 ${revNum}차${shortDate ? ' · ' + shortDate : ''}`;
+        return `<span class="badge-revised">${esc(label)}</span>`;
+      };
+
       if (viewMode === 'card') {
         mount.innerHTML = `<div class="card-grid">${filtered.map(n => {
           const sched = M.getPrimarySchedule(n);
           const dday = sched ? M.getDdayBadge(sched.researcherEnd) : null;
-          const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a)).length;
+          const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
           return `<a class="notice-card" href="#/notice/${encodeURIComponent(n.id)}">
             <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
                 <span style="font-size:0.8rem;font-weight:700;color:var(--navy);">${n.year} · ${esc(n.displayRound || n.round)}</span>
-                ${statusBadge(n)}
+                <span style="display:inline-flex;gap:6px;align-items:center;">${revisionBadge(n)}${statusBadge(n)}</span>
               </div>
               <h3 style="margin:0 0 6px;font-size:1.15rem;">${esc(n.displayTitle || n.title)}</h3>
               <p style="margin:0 0 14px;font-size:0.86rem;color:var(--secondary);line-height:1.5;">${esc(n.displayFullTitle || n.fullTitle)}</p>
@@ -269,7 +281,7 @@
             <div style="border-top:1px solid var(--line-soft);padding-top:12px;font-size:0.83rem;">
               <div class="deadline-primary">IRIS 마감: ${sched ? esc(M.formatShortKst(sched.researcherEnd)) : '원문 확인'}${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}</div>
               ${sched?.internalDocEnd ? `<div class="deadline-internal">사전서류: ~ ${esc(M.formatShortKst(sched.internalDocEnd))}</div>` : ''}
-              <div style="margin-top:6px;color:var(--muted);">첨부파일 ${filesCount}개</div>
+              <div style="margin-top:6px;color:var(--muted);">유효 첨부파일 ${filesCount}개</div>
             </div>
           </a>`;
         }).join('')}</div>`;
@@ -291,7 +303,7 @@
             ${filtered.map((n, idx) => {
               const sched = M.getPrimarySchedule(n);
               const dday = sched ? M.getDdayBadge(sched.researcherEnd) : null;
-              const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a)).length;
+              const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
               const subInfo = [n.displayProgram || n.program, ...(n.types || []), n.docHeader?.execNumber].filter(Boolean).join(' · ');
               return `<tr>
                 <td class="col-no">${n.pinned ? `<span class="pin-badge">${isEn ? 'PIN' : '주요'}</span>` : (filtered.length - idx)}</td>
@@ -301,6 +313,7 @@
                       <span>${n.year}${isEn ? '' : '년도'} ${esc(n.displayRound || n.round)}</span>
                       <span>·</span>
                       <span style="color:var(--navy);font-weight:700;">${esc(n.displayTitle || n.title)}</span>
+                      ${revisionBadge(n)}
                     </div>
                     <div class="board-item-title">${esc(n.displayFullTitle || n.fullTitle)}</div>
                     <div class="board-item-sub">${esc(subInfo)}</div>
@@ -424,8 +437,76 @@
       </section>
     ` : '';
 
+    const revisions = Array.isArray(n.revisions) ? [...n.revisions] : [];
+    const sortedRevs = revisions.map((r, i) => ({ ...r, revNumber: r.revNumber || (i + 1) })).reverse();
+
+    const renderRevisionBody = (rev, isLatest) => {
+      const changes = Array.isArray(rev.changes) ? rev.changes.filter(c => c.field || c.before || c.after) : [];
+      const diffTable = changes.length ? `
+        <div class="revision-diff-wrap">
+          <table class="revision-diff-table" aria-label="변경 전·변경 후 대비표">
+            <thead>
+              <tr>
+                <th>${isEn ? 'Item' : '변경 항목'}</th>
+                <th class="col-before">${isEn ? 'Before (Previous)' : '변경 전 (당초)'}</th>
+                <th class="col-after">${isEn ? 'After (Updated)' : '변경 후 (수정)'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${changes.map(c => `
+                <tr>
+                  <td class="cell-field">${esc(c.field || '변경사항')}</td>
+                  <td class="cell-before">${G.sanitizeInlineHtml(c.before || '-').replace(/\n/g, '<br>')}</td>
+                  <td class="cell-after">${G.sanitizeInlineHtml(c.after || '-').replace(/\n/g, '<br>')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : '';
+      const letterHtml = rev.revisionGongmunBody ? `
+        <details class="revision-letter-details"${isLatest ? ' open' : ''}>
+          <summary>${isEn ? 'View Amendment Official Notice Text' : '수정 요청 공문 원문 보기'}</summary>
+          <div class="revision-letter-body">${G.renderGongmunHtml(rev.revisionGongmunBody)}</div>
+        </details>
+      ` : '';
+      return `
+        ${rev.summary ? `<div class="revision-summary">${esc(rev.summary)}</div>` : ''}
+        ${diffTable}
+        ${letterHtml}
+      `;
+    };
+
+    const revisionSection = sortedRevs.length ? (() => {
+      const latest = sortedRevs[0];
+      const older = sortedRevs.slice(1);
+      return `
+        <section class="revision-panel" aria-label="공고 내용 수정·변경 안내">
+          <div class="revision-panel-head">
+            <div>
+              <span class="badge-revised">★ ${latest.revNumber}차 수정공고${latest.date ? ` · ${esc(latest.date)}` : ''}</span>
+              <h2 class="revision-panel-title">${esc(latest.title || '공모 내용 일부 변경 안내')}</h2>
+              ${latest.execNumber ? `<p class="revision-meta">수정 공문 시행번호: ${esc(latest.execNumber)}</p>` : ''}
+            </div>
+            <a class="btn btn-outline btn-sm" href="#attach-section">${isEn ? 'Check Updated Files ↓' : '변경된 첨부파일 확인 ↓'}</a>
+          </div>
+          ${renderRevisionBody(latest, true)}
+          ${older.map(oldRev => `
+            <details class="revision-history-item">
+              <summary>이전 수정 이력: ${oldRev.revNumber}차 수정 (${esc(oldRev.date || '')}) — ${esc(oldRev.title || '내용 변경')}</summary>
+              <div style="margin-top:10px;">
+                ${oldRev.execNumber ? `<p class="revision-meta">시행번호: ${esc(oldRev.execNumber)}</p>` : ''}
+                ${renderRevisionBody(oldRev, false)}
+              </div>
+            </details>
+          `).join('')}
+        </section>
+      `;
+    })() : '';
+
     const gongmunSheetHtml = `
       <article class="gongmun-paper" id="gongmun-sheet" data-font="${esc(paperFont)}" data-size="${esc(paperSize)}" lang="ko">
+        ${sortedRevs.length ? `<div class="gongmun-revised-ribbon"><span>※ 아래는 당초 접수된 원본 공문입니다. 변경된 사항은 위 <strong>[${sortedRevs[0].revNumber}차 수정공고 · 변경 전/후 대비표]</strong>를 우선 확인해 주세요.</span></div>` : ''}
         <header class="gongmun-dochead">
           <div class="gongmun-dochead-org">${esc(hdr.senderDept ? `서울대학교 ${hdr.senderDept}` : '서울대학교 자연과학대학 · 수리과학부')}</div>
           <dl class="gongmun-dochead-grid">
@@ -442,6 +523,28 @@
     `;
 
     const attachments = n.attachments || [];
+    const revisedAtts = attachments.filter(a => a.status === 'revised');
+    const currentAtts = attachments.filter(a => !a.status || a.status === 'current');
+    const supersededAtts = attachments.filter(a => a.status === 'superseded');
+
+    const renderAttachmentRow = (att, mode) => {
+      const href = M.getAttachmentHref(att);
+      const sizeStr = M.formatBytes(att.size);
+      const rowClass = mode === 'revised' ? 'attach-item attach-item-revised' : (mode === 'superseded' ? 'attach-item attach-item-superseded' : 'attach-item');
+      const tagHtml = mode === 'revised'
+        ? `<span class="attach-tag attach-tag-revised">수정·최신</span>`
+        : (mode === 'superseded' ? `<span class="attach-tag attach-tag-superseded">변경 전 구버전</span>` : '');
+      return `<li class="${rowClass}">
+        <span class="attach-ext">${esc(att.format || 'FILE')}</span>
+        <div class="attach-info">
+          <p class="attach-name">${esc(att.label || att.filename)}${tagHtml}</p>
+          <p class="attach-size">${esc(att.filename)}${sizeStr ? ` · ${esc(sizeStr)}` : ''}${att.revisionNote ? ` · ${esc(att.revisionNote)}` : ''}</p>
+        </div>
+        ${href
+          ? `<a class="btn btn-outline btn-sm" href="${esc(href)}" download>${icon('download')}${mode === 'superseded' ? (isEn ? 'Old File' : '구버전 보기') : (isEn ? 'Download' : '다운로드')}</a>`
+          : `<span style="font-size:0.82rem;color:var(--muted);">원격 저장소 파일</span>`}
+      </li>`;
+    };
 
     main.innerHTML = `
       <div class="container portal-body">
@@ -463,7 +566,7 @@
             ${icsData ? `<button type="button" class="btn btn-outline btn-sm" id="btn-ics">${icon('calendar')}${isEn ? 'Add to Calendar (.ics)' : '일정 등록(.ics)'}</button>` : ''}
             <button type="button" class="btn btn-outline btn-sm" id="btn-hwpx">${icon('download')}HWPX 공문 저장</button>
             <button type="button" class="btn btn-outline btn-sm" id="btn-print">${icon('print')}${isEn ? 'Print' : '인쇄'}</button>
-            ${showAdminControls ? `<a class="btn btn-primary btn-sm" href="admin.html?edit=${encodeURIComponent(n.id)}">${icon('edit')}${isEn ? 'Edit' : '공고 수정'}</a>` : ''}
+            ${showAdminControls ? `<a class="btn btn-primary btn-sm" href="admin.html?edit=${encodeURIComponent(n.id)}">${icon('edit')}${isEn ? 'Edit / Amend' : '공고 수정·정정'}</a>` : ''}
           </div>
         </div>
 
@@ -472,8 +575,9 @@
             <section class="schedule-banner" aria-label="핵심 신청 일정 요약">
               <div class="sched-box">
                 <span class="sched-label">${isEn ? 'Status & Program' : '접수 상태 · 공모 차수'}</span>
-                <span class="sched-val" style="display:flex;align-items:center;gap:8px;margin-top:6px;">
+                <span class="sched-val" style="display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;">
                   ${statusBadge(n)}
+                  ${sortedRevs.length ? `<span class="badge-revised">수정공고 ${sortedRevs[0].revNumber}차</span>` : ''}
                   <span style="font-size:0.88rem;color:var(--secondary);">${n.year} · ${esc(n.displayRound || n.round)}</span>
                 </span>
               </div>
@@ -494,31 +598,32 @@
               `}
             </section>
 
+            ${revisionSection}
+
             ${englishSection}
 
             ${isEn
               ? `<details open style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;"><summary style="cursor:pointer;font-weight:700;color:var(--navy);margin-bottom:12px;">Original Korean University Official Notice (원문 공문 양식)</summary>${gongmunSheetHtml}</details>`
               : gongmunSheetHtml}
 
-            <section class="attach-panel" aria-label="첨부파일 및 신청서식">
+            <section class="attach-panel" id="attach-section" aria-label="첨부파일 및 신청서식">
               <h2>${isEn ? 'Attachments & Application Forms' : '첨부파일 및 신청 요강·서식'}</h2>
               ${attachments.length ? `
-                <ul class="attach-items">
-                  ${attachments.map(att => {
-                    const href = M.getAttachmentHref(att);
-                    const sizeStr = M.formatBytes(att.size);
-                    return `<li class="attach-item">
-                      <span class="attach-ext">${esc(att.format || 'FILE')}</span>
-                      <div class="attach-info">
-                        <p class="attach-name">${esc(att.label || att.filename)}</p>
-                        <p class="attach-size">${esc(att.filename)}${sizeStr ? ` · ${esc(sizeStr)}` : ''}</p>
-                      </div>
-                      ${href
-                        ? `<a class="btn btn-outline btn-sm" href="${esc(href)}" download>${icon('download')}${isEn ? 'Download' : '다운로드'}</a>`
-                        : `<span style="font-size:0.82rem;color:var(--muted);">원격 저장소 파일</span>`}
-                    </li>`;
-                  }).join('')}
-                </ul>
+                ${revisedAtts.length ? `
+                  <div class="attach-group-label attach-group-revised">★ ${isEn ? 'Updated / Added Files (Use These)' : '수정·추가된 최신 첨부파일 (신청 시 이 파일을 사용하세요)'}</div>
+                  <ul class="attach-items" style="margin-bottom:14px;">${revisedAtts.map(a => renderAttachmentRow(a, 'revised')).join('')}</ul>
+                ` : ''}
+                ${currentAtts.length ? `
+                  ${revisedAtts.length || supersededAtts.length ? `<div class="attach-group-label">${isEn ? 'Original Valid Files' : '기존 유효 첨부파일'}</div>` : ''}
+                  <ul class="attach-items">${currentAtts.map(a => renderAttachmentRow(a, 'current')).join('')}</ul>
+                ` : ''}
+                ${supersededAtts.length ? `
+                  <details class="attach-superseded-box">
+                    <summary>${isEn ? `Previous Version Files (${supersededAtts.length}) — Reference Only` : `변경 전 구버전 첨부파일 (${supersededAtts.length}건 · 참고용)`}</summary>
+                    <p style="margin:8px 0 10px;font-size:0.82rem;color:#991b1b;">※ 수정공고 반영 이전의 구버전 파일입니다. 실제 신청 시 위 <strong>[수정·최신]</strong> 파일을 사용해 주세요.</p>
+                    <ul class="attach-items">${supersededAtts.map(a => renderAttachmentRow(a, 'superseded')).join('')}</ul>
+                  </details>
+                ` : ''}
               ` : `<p style="color:var(--muted);font-size:0.9rem;margin:0;">등록된 별도 첨부파일이 없습니다.</p>`}
             </section>
 

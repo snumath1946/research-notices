@@ -767,6 +767,218 @@ button { cursor: pointer; background: none; border: none; }
   color: var(--muted);
 }
 
+/* 수정공고 배지 및 변경 전·후 비교 안내 패널 */
+.badge-revised {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #c2410c;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.revision-panel {
+  background: #ffffff;
+  border: 2px solid #f97316;
+  border-radius: 12px;
+  padding: 20px 22px;
+  margin-bottom: 22px;
+  box-shadow: 0 4px 16px rgba(249, 115, 22, 0.08);
+}
+.revision-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #fed7aa;
+}
+.revision-panel-title {
+  margin: 4px 0 0;
+  font-size: 1.12rem;
+  color: #9a3412;
+}
+.revision-meta {
+  font-size: 0.82rem;
+  color: var(--secondary);
+  margin: 4px 0 0;
+}
+.revision-summary {
+  margin: 12px 0 14px;
+  padding: 10px 14px;
+  background: #fff7ed;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  color: #7c2d12;
+  font-weight: 600;
+}
+
+.revision-diff-wrap {
+  overflow-x: auto;
+  margin: 12px 0 14px;
+}
+.revision-diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.89rem;
+}
+.revision-diff-table th,
+.revision-diff-table td {
+  border: 1px solid #e2e8f0;
+  padding: 10px 12px;
+  vertical-align: top;
+  text-align: left;
+  line-height: 1.55;
+}
+.revision-diff-table thead th {
+  background: #f8fafc;
+  font-weight: 700;
+  color: var(--ink);
+}
+.revision-diff-table thead th.col-before {
+  background: #fef2f2;
+  color: #991b1b;
+  width: 39%;
+}
+.revision-diff-table thead th.col-after {
+  background: #eff6ff;
+  color: #1e3a8a;
+  width: 39%;
+}
+.revision-diff-table td.cell-field {
+  font-weight: 700;
+  background: #f8fafc;
+  color: var(--ink);
+  width: 22%;
+}
+.revision-diff-table td.cell-before {
+  background: #fffafa;
+  color: #7f1d1d;
+  text-decoration: line-through;
+  text-decoration-color: rgba(153, 27, 27, 0.5);
+}
+.revision-diff-table td.cell-after {
+  background: #f0f7ff;
+  color: #0f2b5b;
+  font-weight: 600;
+}
+
+.revision-letter-details {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fafbfd;
+  padding: 12px 14px;
+}
+.revision-letter-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--navy);
+}
+.revision-letter-body {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 0.92rem;
+}
+
+.revision-history-item {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #fed7aa;
+}
+.revision-history-item summary {
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #9a3412;
+}
+
+.gongmun-revised-ribbon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  margin-bottom: 16px;
+  border-radius: 6px;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #9a3412;
+  font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+/* 첨부파일 변경 전·후 상태 구분 */
+.attach-group-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  margin: 14px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.attach-group-label:first-of-type { margin-top: 0; }
+.attach-group-revised { color: #1d4ed8; }
+.attach-group-superseded { color: var(--muted); }
+
+.attach-item-revised {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+.attach-item-revised .attach-ext {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+.attach-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.attach-tag-revised {
+  background: #dbeafe;
+  color: #1e40af;
+}
+.attach-tag-superseded {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.attach-superseded-box {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+}
+.attach-superseded-box summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--secondary);
+}
+.attach-item-superseded {
+  opacity: 0.78;
+  background: #f1f5f9;
+}
+.attach-item-superseded .attach-name {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
 .site-footer {
   background: #ffffff;
   border-top: 1px solid var(--line);

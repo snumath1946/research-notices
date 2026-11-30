@@ -71,11 +71,16 @@
           }
         }
         if (!terms.length) return true;
+        const revisionText = (n.revisions || []).map(r => [
+          r.title, r.summary, r.execNumber, r.revisionGongmunBody,
+          ...(r.changes || []).map(c => `${c.field} ${c.before} ${c.after}`)
+        ].join(' ')).join(' ');
         const haystack = normalize([
           n.title, n.fullTitle, n.program, n.family, n.agency, n.via,
           n.docHeader?.relatedDoc, n.docHeader?.execNumber,
           ...(n.types || []),
-          n.bodyMarkdown || n.bodyText || ''
+          n.bodyMarkdown || n.bodyText || '',
+          revisionText
         ].join(' '));
         return terms.every(t => haystack.includes(t));
       })

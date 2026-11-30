@@ -413,3 +413,42 @@ test('5. All 4 existing notices and future unmerged tables merge repeated catego
   assert.ok(renderedFuture.indexOf('유형A') < renderedFuture.indexOf('유형B'), 'Future pipe table sorts 유형A above 유형B');
   assert.ok(renderedFuture.includes('<th colspan="2"><span class="gm-cell-line">사 업</span></th>'));
 });
+
+test('6. Revision/amendment diff extraction, inline <del>/<ins> rendering, and revision search indexing', async () => {
+  const amendmentTable = [
+    '1. 관련: 한국연구재단 기초연구본부-1234(2026.11.30.)',
+    '<table>',
+    '  <tr><th>구분</th><th>변경 전 (당초)</th><th>변경 후 (수정)</th></tr>',
+    '  <tr><td>연구책임자 접수 마감</td><td>2026. 12. 08.(화) 13:00</td><td>2026. 12. 11.(금) 13:00</td></tr>',
+    '  <tr><td>확약서 서식</td><td>기존 붙임2 서식</td><td>수정된 붙임2-1 서식</td></tr>',
+    '</table>'
+  ].join('\n');
+
+  const diffs = G.extractRevisionFromGongmun(amendmentTable);
+  assert.equal(diffs.length, 2);
+  assert.equal(diffs[0].field, '연구책임자 접수 마감');
+  assert.equal(diffs[0].before, '2026. 12. 08.(화) 13:00');
+  assert.equal(diffs[0].after, '2026. 12. 11.(금) 13:00');
+  assert.equal(diffs[1].field, '확약서 서식');
+
+  const inlineDiffHtml = G.renderGongmunHtml('나. 신청기간: <del>12월 8일</del> → <ins>12월 11일</ins>');
+  assert.ok(inlineDiffHtml.includes('<del>12월 8일</del>'));
+  assert.ok(inlineDiffHtml.includes('<ins>12월 11일</ins>'));
+
+  const sampleNotice = {
+    id: '2027-rev-test',
+    year: 2027,
+    title: '리더연구',
+    fullTitle: '2027년도 리더연구 공모 안내',
+    bodyMarkdown: '원본 공문',
+    schedules: [],
+    revisions: [{
+      revNumber: 1,
+      date: '2026-11-30',
+      title: '접수기한 연장 안내',
+      changes: diffs
+    }]
+  };
+  const foundByRevision = M.filterNotices([sampleNotice], { query: '12. 11.' });
+  assert.equal(foundByRevision.length, 1);
+});

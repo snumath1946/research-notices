@@ -230,11 +230,11 @@
     );
   }
 
-  // Allow ONLY safe inline formatting tags (<u>, <strong>, <b>, <em>, <sup>, <sub>, <br>, and safe <a href>)
+  // Allow ONLY safe inline formatting tags (<u>, <strong>, <b>, <em>, <sup>, <sub>, <del>, <ins>, <br>, and safe <a href>)
   function sanitizeInlineHtml(raw) {
     const str = normalizeInlineSpacing(raw);
     const tokens = [];
-    const tagRe = /<(\/?)(u|b|strong|em|i|sup|sub|br|a)(\s[^>]*)?>/gi;
+    const tagRe = /<(\/?)(u|b|strong|em|i|sup|sub|del|ins|br|a)(\s[^>]*)?>/gi;
     let lastIndex = 0;
     let match;
     while ((match = tagRe.exec(str)) !== null) {
@@ -1399,6 +1399,39 @@
     return extractSchedulesFromItems(items, defaultLabel);
   }
 
+  /**
+   * Extract before/after comparison rows ({ field, before, after }) from an amendment notice's tables
+   * Recognizes headers like (구분/항목) | (변경 전/당초/기존/수정 전) | (변경 후/변경/수정/수정 후)
+   */
+  function extractRevisionFromGongmun(gongmunText) {
+    const changes = [];
+    const tableRe = /<table\b[\s\S]*?<\/table>/gi;
+    let m;
+    while ((m = tableRe.exec(String(gongmunText || ''))) !== null) {
+      const { matrix } = htmlTableToMatrix(m[0]);
+      if (matrix.length < 2) continue;
+      const headers = matrix[0].map(c => compact(c.text));
+      const beforeIdx = headers.findIndex(h => /^(?:변경전|수정전|당초|기존|종전|기존내용|당초내용)/.test(h));
+      const afterIdx = headers.findIndex(h => /^(?:변경후|수정후|변경|수정|변경내용|수정내용|개정)/.test(h));
+      if (beforeIdx < 0 || afterIdx < 0 || beforeIdx === afterIdx) continue;
+      const fieldIdx = headers.findIndex((h, idx) => idx !== beforeIdx && idx !== afterIdx && h);
+      for (let r = 1; r < matrix.length; r++) {
+        const row = matrix[r];
+        const beforeText = stripTags(row[beforeIdx]?.text || '').trim();
+        const afterText = stripTags(row[afterIdx]?.text || '').trim();
+        const fieldText = fieldIdx >= 0 ? stripTags(row[fieldIdx]?.text || '').trim() : `변경사항 ${changes.length + 1}`;
+        if (beforeText || afterText) {
+          changes.push({
+            field: fieldText || `변경사항 ${changes.length + 1}`,
+            before: beforeText,
+            after: afterText
+          });
+        }
+      }
+    }
+    return changes;
+  }
+
   const api = {
     SCHEMA,
     MAX_TEXT,
@@ -1410,6 +1443,7 @@
     normalizeTypeOrderInText,
     extractGongmunFromKordoc,
     extractSchedulesFromText,
+    extractRevisionFromGongmun,
     classifyGongmunLine,
     renderGongmunHtml,
     buildStandardTemplate,
