@@ -1412,7 +1412,7 @@
       if (matrix.length < 2) continue;
       const headers = matrix[0].map(c => compact(c.text));
       const beforeIdx = headers.findIndex(h => /^(?:변경전|수정전|당초|기존|종전|기존내용|당초내용)/.test(h));
-      const afterIdx = headers.findIndex(h => /^(?:변경후|수정후|변경|수정|변경내용|수정내용|개정)/.test(h));
+      const afterIdx = headers.findIndex((h, idx) => idx !== beforeIdx && /^(?:변경후|수정후|변경(?!전)|수정(?!전)|변경내용|수정내용|개정)/.test(h));
       if (beforeIdx < 0 || afterIdx < 0 || beforeIdx === afterIdx) continue;
       const fieldIdx = headers.findIndex((h, idx) => idx !== beforeIdx && idx !== afterIdx && h);
       for (let r = 1; r < matrix.length; r++) {
