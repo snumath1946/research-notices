@@ -18,9 +18,18 @@ let browserKordoc = null;
 let current = null;
 let lastParsedResult = null;
 let lastUploadedSourceFile = null;
+let lastRevisionSourceFile = null;
+let editingRevisionIndex = -1;
 let pendingAttachmentBlobs = new Map();
 let ghClient = null;
 let busy = false;
+
+function todayKstIsoDate() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
+}
 
 function setStatus(msg) {
   $('status-bar').textContent = msg;
@@ -359,6 +368,181 @@ function collectSchedules() {
   }).filter(s => s.researcherStart || s.researcherEnd);
 }
 
+function addDiffRow(item = {}) {
+  const div = document.createElement('div');
+  div.className = 'diff-edit-row';
+  div.innerHTML = `
+    <input type="text" data-diff="field" value="${esc(item.field || '')}" placeholder="항목명 (예: 신청기간)">
+    <textarea rows="2" data-diff="before" placeholder="변경 전 (당초 내용)">${esc(item.before || '')}</textarea>
+    <textarea rows="2" data-diff="after" placeholder="변경 후 (수정 내용)">${esc(item.after || '')}</textarea>
+    <button type="button" class="btn btn-subtle btn-sm" data-remove-diff>삭제</button>
+  `;
+  div.querySelector('[data-remove-diff]').addEventListener('click', () => div.remove());
+  $('rev-diff-rows').appendChild(div);
+}
+
+function collectDiffRows() {
+  return [...$('rev-diff-rows').querySelectorAll('.diff-edit-row')].map(row => ({
+    field: row.querySelector('[data-diff="field"]')?.value?.trim() || '',
+    before: row.querySelector('[data-diff="before"]')?.value?.trim() || '',
+    after: row.querySelector('[data-diff="after"]')?.value?.trim() || ''
+  })).filter(r => r.field || r.before || r.after);
+}
+
+function resetRevisionForm() {
+  editingRevisionIndex = -1;
+  lastRevisionSourceFile = null;
+  $('btn-attach-rev-doc').hidden = true;
+  $('rev-date').value = todayKstIsoDate();
+  $('rev-exec-num').value = '';
+  $('rev-title').value = '';
+  $('rev-summary').value = '';
+  $('rev-body').value = '';
+  $('rev-diff-rows').replaceChildren();
+  addDiffRow();
+  $('btn-save-revision').textContent = '이 수정사항을 공고 이력에 추가';
+  $('btn-cancel-revision-edit').hidden = true;
+}
+
+function renderRecordedRevisions() {
+  const revs = Array.isArray(current?.revisions) ? current.revisions : [];
+  $('rev-recorded-wrap').hidden = revs.length === 0;
+  $('rev-recorded-list').innerHTML = revs.map((rev, idx) => `
+    <div class="rev-recorded-card">
+      <div>
+        <strong>${rev.revNumber || (idx + 1)}차 수정 (${esc(rev.date || '')}) — ${esc(rev.title || '내용 변경')}</strong>
+        <div style="color:var(--secondary);font-size:0.8rem;margin-top:2px;">변경 대비 항목 ${(rev.changes || []).length}건${rev.execNumber ? ` · ${esc(rev.execNumber)}` : ''}</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn btn-outline btn-sm" data-edit-rev="${idx}">편집</button>
+        <button type="button" class="btn btn-danger btn-sm" data-del-rev="${idx}">삭제</button>
+      </div>
+    </div>
+  `).join('');
+
+  $('rev-recorded-list').querySelectorAll('[data-edit-rev]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.editRev);
+      const rev = current.revisions[idx];
+      if (!rev) return;
+      editingRevisionIndex = idx;
+      $('rev-date').value = rev.date || todayKstIsoDate();
+      $('rev-exec-num').value = rev.execNumber || '';
+      $('rev-title').value = rev.title || '';
+      $('rev-summary').value = rev.summary || '';
+      $('rev-body').value = rev.revisionGongmunBody || '';
+      $('rev-diff-rows').replaceChildren();
+      if (rev.changes?.length) rev.changes.forEach(addDiffRow); else addDiffRow();
+      $('btn-save-revision').textContent = `${rev.revNumber || (idx + 1)}차 수정 이력 저장`;
+      $('btn-cancel-revision-edit').hidden = false;
+    });
+  });
+
+  $('rev-recorded-list').querySelectorAll('[data-del-rev]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.delRev);
+      if (!confirm('이 수정공고 이력을 삭제할까요?')) return;
+      current.revisions.splice(idx, 1);
+      current.revisions.forEach((r, i) => { r.revNumber = i + 1; });
+      if (editingRevisionIndex === idx) resetRevisionForm();
+      renderRecordedRevisions();
+      updateLivePreview();
+    });
+  });
+}
+
+function hasDraftRevisionInput() {
+  return Boolean(
+    $('rev-title').value.trim() ||
+    $('rev-summary').value.trim() ||
+    $('rev-body').value.trim() ||
+    collectDiffRows().length > 0
+  );
+}
+
+function saveCurrentRevision({ silentIfEmpty = false } = {}) {
+  const title = $('rev-title').value.trim();
+  const summary = $('rev-summary').value.trim();
+  const body = $('rev-body').value.trim();
+  const changes = collectDiffRows();
+  if (!title && !summary && !body && !changes.length) {
+    if (silentIfEmpty) return false;
+    throw new Error('수정 공고 제목, 변경 요약, 변경 전/후 항목 또는 수정 공문 본문 중 하나 이상을 입력해 주세요.');
+  }
+  if (!Array.isArray(current.revisions)) current.revisions = [];
+  const entry = {
+    id: editingRevisionIndex >= 0 ? (current.revisions[editingRevisionIndex]?.id || `rev-${Date.now()}`) : `rev-${Date.now()}`,
+    revNumber: editingRevisionIndex >= 0 ? editingRevisionIndex + 1 : current.revisions.length + 1,
+    date: $('rev-date').value || todayKstIsoDate(),
+    execNumber: $('rev-exec-num').value.trim(),
+    title: title || '공모 내용 일부 변경 안내',
+    summary,
+    changes,
+    revisionGongmunBody: body,
+    createdAt: new Date().toISOString()
+  };
+  if (editingRevisionIndex >= 0) {
+    current.revisions[editingRevisionIndex] = entry;
+  } else {
+    current.revisions.push(entry);
+  }
+  current.revisions.forEach((r, i) => { r.revNumber = i + 1; });
+  resetRevisionForm();
+  renderRecordedRevisions();
+  renderCatalogSidebar();
+  updateLivePreview();
+  setStatus(`${entry.revNumber}차 수정공고 이력을 반영했습니다. 아래 [게시판 등록 + GitHub 자동 푸시]를 누르면 공개 사이트에 적용됩니다.`);
+  return true;
+}
+
+async function parseRevisionFile(file) {
+  if (!file) return;
+  if (file.size > 50 * 1024 * 1024) throw new Error('50MB 이하의 수정 공문 파일을 선택해 주세요.');
+  lastRevisionSourceFile = file;
+  setStatus(`수정 요청 공문 '${file.name}'를 kordoc으로 분석하고 있습니다 (기존 원문은 유지됩니다)…`);
+
+  let gm = null;
+  if (/\.(md|txt)$/i.test(file.name)) {
+    const rawText = (await file.text()).trim();
+    gm = { gongmunBody: rawText, docHeader: {}, inferred: {} };
+  } else if (serverMode) {
+    const qs = new URLSearchParams(Object.entries(getExtractOptions()).map(([k, v]) => [k, String(v)]));
+    const res = await fetch(`api/parse-gongmun?${qs.toString()}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: await file.arrayBuffer()
+    });
+    const payload = await res.json();
+    if (res.status === 401) {
+      showLockGate('세션이 만료되었습니다. 비밀번호를 다시 입력해 주세요.');
+      return;
+    }
+    if (!res.ok) throw new Error(payload.error || '수정 공문 분석에 실패했습니다.');
+    gm = payload;
+  } else {
+    const kd = await ensureBrowserKordoc();
+    const parsed = await kd.parseGongmunBytes(new Uint8Array(await file.arrayBuffer()));
+    if (!parsed.success) throw new Error(parsed.error || '수정 공문을 읽지 못했습니다.');
+    gm = G.extractGongmunFromKordoc(parsed, getExtractOptions());
+  }
+
+  if (gm.docHeader?.execNumber) $('rev-exec-num').value = gm.docHeader.execNumber;
+  if (gm.docHeader?.title || gm.inferred?.fullTitle) {
+    $('rev-title').value = gm.docHeader?.title || gm.inferred?.fullTitle;
+  }
+  $('rev-body').value = gm.gongmunBody || '';
+  $('btn-attach-rev-doc').hidden = false;
+
+  const extractedDiffs = G.extractRevisionFromGongmun(gm.gongmunBody || '');
+  if (extractedDiffs.length) {
+    $('rev-diff-rows').replaceChildren();
+    extractedDiffs.forEach(addDiffRow);
+    setStatus(`수정 공문 분석 완료 — 변경 전/후 항목 ${extractedDiffs.length}건을 자동 추출했습니다. 확인 후 [이 수정사항을 공고 이력에 추가]를 눌러 주세요.`);
+  } else {
+    setStatus('수정 공문 본문을 불러왔습니다. 변경 전/후 대비표에 핵심 바뀐 내용을 정리한 뒤 [이 수정사항을 공고 이력에 추가]를 눌러 주세요.');
+  }
+}
+
 function updateLivePreview() {
   const senderDept = $('f-sender-dept').value.trim();
   const receiver = $('f-receiver').value.trim() || '전체학부(과) · 수리과학부 연구자';
@@ -366,8 +550,17 @@ function updateLivePreview() {
   const execNum = $('f-exec-num').value.trim();
   const fullTitle = $('f-full-title').value.trim() || $('f-title').value.trim() || '공문 제목 미리보기';
   const body = $('f-body').value;
+  const revs = Array.isArray(current?.revisions) ? current.revisions : [];
+  const latestRev = revs.length ? revs[revs.length - 1] : null;
+
+  const revPreviewHtml = latestRev ? `
+    <div class="gongmun-revised-ribbon">
+      <span>★ ${latestRev.revNumber || revs.length}차 수정공고 (${esc(latestRev.date || '')}): ${esc(latestRev.title || '내용 변경')} — 변경 대비 항목 ${(latestRev.changes || []).length}건</span>
+    </div>
+  ` : '';
 
   $('live-gongmun-preview').innerHTML = `
+    ${revPreviewHtml}
     <header class="gongmun-dochead">
       <div class="gongmun-dochead-org">${esc(senderDept ? `서울대학교 ${senderDept}` : '서울대학교 자연과학대학 · 수리과학부')}</div>
       <dl class="gongmun-dochead-grid">
@@ -384,16 +577,44 @@ function updateLivePreview() {
 function renderAttachments() {
   const list = current?.attachments || [];
   $('attachment-list').innerHTML = list.length
-    ? list.map((a, idx) => `
+    ? list.map((a, idx) => {
+      const st = a.status || 'current';
+      return `
       <li>
-        <div>
-          <strong>${esc(a.label || a.filename)}</strong>
+        <div style="min-width:0;flex:1;">
+          <strong style="${st === 'superseded' ? 'text-decoration:line-through;color:var(--muted);' : ''}">${esc(a.label || a.filename)}</strong>
           <span style="color:var(--muted);margin-left:8px;">${esc(a.format || '')}${a.size ? ` · ${esc(M.formatBytes(a.size))}` : ''}</span>
         </div>
-        <button type="button" class="btn btn-subtle btn-sm" data-del-att="${idx}">제외</button>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <select class="att-status-select" data-att-status="${idx}" data-status="${esc(st)}" aria-label="첨부파일 버전 상태">
+            <option value="current"${st === 'current' ? ' selected' : ''}>기존 유효</option>
+            <option value="revised"${st === 'revised' ? ' selected' : ''}>★ 수정·추가 (최신본)</option>
+            <option value="superseded"${st === 'superseded' ? ' selected' : ''}>변경 전 구버전 (보관)</option>
+          </select>
+          <button type="button" class="btn btn-subtle btn-sm" data-del-att="${idx}">제외</button>
+        </div>
       </li>
-    `).join('')
+    `;
+    }).join('')
     : '<li style="color:var(--muted);justify-content:center;">등록된 첨부파일이 없습니다.</li>';
+
+  $('attachment-list').querySelectorAll('[data-att-status]').forEach(sel => {
+    sel.addEventListener('change', () => {
+      const idx = Number(sel.dataset.attStatus);
+      const nextStatus = sel.value;
+      if (current.attachments[idx]) {
+        current.attachments[idx].status = nextStatus;
+        if (nextStatus === 'revised' && !current.attachments[idx].revisionNote) {
+          current.attachments[idx].revisionNote = `수정공고 반영 (${todayKstIsoDate()})`;
+        } else if (nextStatus === 'superseded') {
+          current.attachments[idx].revisionNote = `구버전 전환 (${todayKstIsoDate()})`;
+        } else if (nextStatus === 'current') {
+          delete current.attachments[idx].revisionNote;
+        }
+      }
+      renderAttachments();
+    });
+  });
 
   $('attachment-list').querySelectorAll('[data-del-att]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -405,8 +626,9 @@ function renderAttachments() {
   });
 }
 
-async function addAttachmentFiles(fileList) {
+async function addAttachmentFiles(fileList, defaultStatus = 'current') {
   const year = Number($('f-year').value) || new Date().getFullYear();
+  const revisionNote = defaultStatus === 'revised' ? `수정공고 반영 (${todayKstIsoDate()})` : undefined;
   for (const file of fileList) {
     if (serverMode) {
       const qs = new URLSearchParams({ filename: file.name, year: String(year), noticeId: current.id });
@@ -421,43 +643,52 @@ async function addAttachmentFiles(fileList) {
         return;
       }
       if (!res.ok) throw new Error(data.error || '첨부파일 업로드에 실패했습니다.');
-      if (!current.attachments.some(a => a.href === data.attachment.href)) {
-        current.attachments.push(data.attachment);
-      }
-      pendingAttachmentBlobs.set(data.attachment.href, file);
+      const attObj = { ...data.attachment, status: defaultStatus, ...(revisionNote ? { revisionNote } : {}) };
+      const existIdx = current.attachments.findIndex(a => a.href === attObj.href);
+      if (existIdx >= 0) current.attachments[existIdx] = attObj;
+      else current.attachments.push(attObj);
+      pendingAttachmentBlobs.set(attObj.href, file);
     } else {
       const buf = await file.arrayBuffer();
       const digest = await crypto.subtle.digest('SHA-256', buf);
       const hash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
       const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
       const relPath = `files/${year}/${current.id}/attachments/${hash}.${ext}`;
-      if (!current.attachments.some(a => a.href === relPath)) {
-        current.attachments.push({
-          label: file.name,
-          filename: file.name,
-          format: ext.toUpperCase(),
-          href: relPath,
-          available: true,
-          size: file.size
-        });
-      }
+      const attObj = {
+        label: file.name,
+        filename: file.name,
+        format: ext.toUpperCase(),
+        href: relPath,
+        available: true,
+        size: file.size,
+        status: defaultStatus,
+        ...(revisionNote ? { revisionNote } : {})
+      };
+      const existIdx = current.attachments.findIndex(a => a.href === relPath);
+      if (existIdx >= 0) current.attachments[existIdx] = attObj;
+      else current.attachments.push(attObj);
       pendingAttachmentBlobs.set(relPath, file);
     }
   }
   renderAttachments();
-  setStatus(`${fileList.length}개 첨부파일을 목록에 준비했습니다.`);
+  setStatus(defaultStatus === 'revised'
+    ? `${fileList.length}개 수정·추가 첨부파일을 [최신본]으로 등록했습니다. 기존 구버전 파일은 아래 4번에서 [변경 전 구버전]으로 전환해 주세요.`
+    : `${fileList.length}개 첨부파일을 목록에 준비했습니다.`);
 }
 
 function renderCatalogSidebar() {
   const notices = catalog.notices || [];
   $('catalog-count').textContent = `(${notices.length}건)`;
   $('catalog-list').innerHTML = notices.length
-    ? notices.map(n => `
+    ? notices.map(n => {
+      const revCount = (n.revisions || []).length;
+      return `
       <button type="button" class="catalog-btn" data-open-id="${esc(n.id)}" aria-current="${n.id === current?.id}">
-        <strong>${esc(n.title)}</strong>
+        <strong>${esc(n.title)}${revCount ? ` <span class="badge-revised" style="margin-left:4px;">수정 ${revCount}차</span>` : ''}</strong>
         <span>${n.year}년도 · ${esc(n.round || '')} · 첨부 ${(n.attachments || []).length}개</span>
       </button>
-    `).join('')
+    `;
+    }).join('')
     : '<p style="color:var(--muted);font-size:0.84rem;margin:0;">등록된 공고가 없습니다.</p>';
 
   $('catalog-list').querySelectorAll('[data-open-id]').forEach(btn => {
@@ -499,6 +730,7 @@ async function refreshDraftsSidebar() {
 
 function loadNoticeIntoForm(notice) {
   current = structuredClone(notice);
+  if (!Array.isArray(current.revisions)) current.revisions = [];
   lastParsedResult = null;
   lastUploadedSourceFile = null;
   pendingAttachmentBlobs.clear();
@@ -506,8 +738,12 @@ function loadNoticeIntoForm(notice) {
 
   const isExisting = (catalog.notices || []).some(n => n.id === current.id);
   $('btn-delete-notice').hidden = !isExisting || !serverMode;
+  $('btn-open-revision').hidden = !isExisting;
+  $('revision-studio-panel').hidden = !isExisting;
   $('btn-view-post').hidden = !isExisting;
   if (isExisting) $('btn-view-post').href = `index.html#/notice/${encodeURIComponent(current.id)}`;
+  resetRevisionForm();
+  renderRecordedRevisions();
 
   $('f-year').value = current.year || new Date().getFullYear() + 1;
   $('f-round').value = current.round || '1차 신규과제';
@@ -569,6 +805,9 @@ function startNewNotice() {
 }
 
 function buildNoticePayload() {
+  if (!$('revision-studio-panel').hidden && hasDraftRevisionInput()) {
+    saveCurrentRevision({ silentIfEmpty: true });
+  }
   const title = $('f-title').value.trim();
   const fullTitle = $('f-full-title').value.trim() || title;
   const family = $('f-family').value.trim() || title;
@@ -701,7 +940,9 @@ async function publishMain() {
 
 async function publishAndAutoPush() {
   const saved = await saveNoticeLocally();
-  await runLocalGitPush(`공모 안내 등록·수정: ${saved.year} ${saved.title}`);
+  const revCount = (saved.revisions || []).length;
+  const prefix = revCount ? `수정공고(${revCount}차) 반영` : '공모 안내 등록·수정';
+  await runLocalGitPush(`${prefix}: ${saved.year} ${saved.title}`);
 }
 
 async function publishToGitHub() {
@@ -785,6 +1026,13 @@ function insertAtCursor(snippet) {
   }
   if (snippet === 'underline') {
     const wrapped = `<u>${selected || '강조할 내용'}</u>`;
+    ta.setRangeText(wrapped, start, end, 'end');
+    ta.focus();
+    updateLivePreview();
+    return;
+  }
+  if (snippet === 'diff') {
+    const wrapped = `<del>${selected || '변경 전 내용'}</del> → <ins>변경 후 내용</ins>`;
     ta.setRangeText(wrapped, start, end, 'end');
     ta.focus();
     updateLivePreview();
@@ -912,6 +1160,45 @@ $('btn-lock-now').addEventListener('click', async () => {
   }
   isAuthenticated = false;
   showLockGate('화면이 잠겼습니다. 다시 작업하려면 관리자 비밀번호를 입력해 주세요.');
+});
+
+// Wire Revision / Amendment Studio listeners
+$('btn-open-revision').addEventListener('click', () => {
+  const panel = $('revision-studio-panel');
+  panel.hidden = false;
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+const revDropzone = $('rev-dropzone');
+revDropzone.addEventListener('dragover', e => { e.preventDefault(); revDropzone.classList.add('dragover'); });
+revDropzone.addEventListener('dragleave', () => revDropzone.classList.remove('dragover'));
+revDropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  revDropzone.classList.remove('dragover');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) runGuarded(() => parseRevisionFile(file));
+});
+
+$('rev-file-input').addEventListener('change', e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (file) runGuarded(() => parseRevisionFile(file));
+});
+
+$('btn-attach-rev-doc').addEventListener('click', () => {
+  if (lastRevisionSourceFile) {
+    runGuarded(() => addAttachmentFiles([lastRevisionSourceFile], 'revised'));
+  }
+});
+
+$('btn-add-diff-row').addEventListener('click', () => addDiffRow());
+$('btn-save-revision').addEventListener('click', () => runGuarded(async () => saveCurrentRevision()));
+$('btn-cancel-revision-edit').addEventListener('click', () => resetRevisionForm());
+
+$('rev-attachment-input').addEventListener('change', e => {
+  const selected = [...(e.target.files || [])];
+  e.target.value = '';
+  if (selected.length) runGuarded(() => addAttachmentFiles(selected, 'revised'));
 });
 
 // Wire editor & kordoc listeners
