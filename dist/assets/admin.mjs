@@ -745,7 +745,7 @@ function loadNoticeIntoForm(notice) {
   const isExisting = (catalog.notices || []).some(n => n.id === current.id);
   originalNoticeSnapshot = isExisting ? structuredClone(notice) : null;
   originalRevisionCount = isExisting ? (current.revisions?.length || 0) : 0;
-  $('btn-delete-notice').hidden = !isExisting || !serverMode;
+  $('btn-delete-notice').hidden = !isExisting;
   $('btn-open-revision').hidden = !isExisting;
   $('revision-studio-panel').hidden = !isExisting;
   if ($('auto-rev-option-wrap')) $('auto-rev-option-wrap').hidden = !isExisting;
@@ -1015,12 +1015,10 @@ async function publishAndAutoPush() {
   await runLocalGitPush(`${prefix}: ${saved.year} ${saved.title}`);
 }
 
-async function publishToGitHub() {
-  const notice = buildNoticePayload();
+async function ensureGitHubClient() {
   const owner = $('gh-owner').value.trim() || 'snumath1946';
   const repo = $('gh-repo').value.trim() || 'research-notices';
   const token = $('gh-token').value.trim();
-
   if (token) {
     ghClient?.disconnect();
     ghClient = GH.createClient({ owner, repo, token });
@@ -1028,11 +1026,19 @@ async function publishToGitHub() {
     $('gh-token').value = '';
   }
   if (!ghClient) {
-    throw new Error('GitHub Fine-grained Access Token을 입력해 주세요.');
+    $('github-sync-details').open = true;
+    $('gh-token').focus();
+    throw new Error('아래 [GitHub 저장소 연결] 칸에 Fine-grained Access Token(github_pat_...)을 먼저 입력해 주세요.');
   }
+  return { client: ghClient, owner, repo };
+}
+
+async function publishToGitHub() {
+  const notice = buildNoticePayload();
+  const { client, owner, repo } = await ensureGitHubClient();
 
   $('gh-status-text').textContent = '원격 저장소 최신 상태를 확인하고 커밋 중입니다…';
-  const remote = await ghClient.load();
+  const remote = await client.load();
   const latestCatalog = M.parseCatalogScript(remote.script);
   const idx = latestCatalog.notices.findIndex(n => n.id === notice.id);
   notice.updatedAt = new Date().toISOString();
@@ -1044,18 +1050,65 @@ async function publishToGitHub() {
     uploadEntries.push({ path: href, bytes: new Uint8Array(await file.arrayBuffer()) });
   }
 
-  const commit = await ghClient.save({
+  const revCount = (notice.revisions || []).length;
+  const prefix = revCount ? `수정공고(${revCount}차) 반영` : '공모 안내 업데이트';
+  const commit = await client.save({
     expectedHead: remote.head,
     catalogData: latestCatalog,
     files: uploadEntries,
-    message: `공모 안내 업데이트: ${notice.year} ${notice.title}`
+    message: `${prefix}: ${notice.year} ${notice.title}`
   });
 
   catalog = latestCatalog;
   pendingAttachmentBlobs.clear();
-  renderCatalogSidebar();
-  $('gh-status-text').textContent = `GitHub 커밋 완료 (${commit.sha.slice(0, 7)}) · GitHub Pages 자동 배포가 진행됩니다.`;
-  setStatus(`GitHub 저장소(${owner}/${repo})에 공문과 첨부파일을 성공적으로 저장했습니다.`);
+  loadNoticeIntoForm(notice);
+  $('gh-status-text').textContent = `GitHub 커밋 완료 (${commit.sha.slice(0, 7)}) · 공개 사이트 반영까지 약 30~60초 소요됩니다.`;
+  setStatus(`GitHub 저장소(${owner}/${repo})에 저장했습니다. 공개 웹사이트 반영까지 약 30~60초 걸리니 중복 등록하지 마시고 잠시 후 새로고침해 주세요.`);
+}
+
+async function deleteCurrentNotice() {
+  if (!current?.id) return;
+  const targetTitle = current.title || current.fullTitle || current.id;
+  const targetYear = current.year || '';
+  if (!confirm(`'${targetTitle}' 공고를 게시판에서 삭제할까요?`)) return;
+
+  if (serverMode) {
+    const res = await fetch(`api/notices/${encodeURIComponent(current.id)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (res.status === 401) {
+      showLockGate('세션이 만료되었습니다. 비밀번호를 다시 입력해 주세요.');
+      return;
+    }
+    if (!res.ok) throw new Error(data.error || '삭제에 실패했습니다.');
+    catalog = data.catalog;
+    startNewNotice();
+    if (localLoopback && confirm('로컬 게시판에서 삭제했습니다. 공개 GitHub 웹사이트에서도 지금 바로 삭제를 반영할까요?')) {
+      await runLocalGitPush(`공모 안내 삭제: ${targetYear} ${targetTitle}`);
+    } else {
+      setStatus('선택한 공고를 로컬에서 삭제했습니다. 공개 사이트에도 반영하려면 [현재 로컬 상태 GitHub 푸시]를 눌러 주세요.');
+    }
+    return;
+  }
+
+  const { client, owner, repo } = await ensureGitHubClient();
+  $('gh-status-text').textContent = '원격 저장소에서 해당 공고를 삭제하는 중입니다…';
+  const remote = await client.load();
+  const latestCatalog = M.parseCatalogScript(remote.script);
+  const beforeLen = latestCatalog.notices.length;
+  latestCatalog.notices = latestCatalog.notices.filter(n => n.id !== current.id);
+  if (latestCatalog.notices.length === beforeLen) {
+    throw new Error('원격 저장소에서 삭제할 공고를 찾지 못했습니다. 새로고침 후 다시 확인해 주세요.');
+  }
+  const commit = await client.save({
+    expectedHead: remote.head,
+    catalogData: latestCatalog,
+    files: [],
+    message: `공모 안내 삭제: ${targetYear} ${targetTitle}`
+  });
+  catalog = latestCatalog;
+  startNewNotice();
+  $('gh-status-text').textContent = `GitHub 삭제 커밋 완료 (${commit.sha.slice(0, 7)}) · 약 30~60초 뒤 공개 사이트에서 사라집니다.`;
+  setStatus(`'${targetTitle}' 공고를 GitHub 저장소(${owner}/${repo})에서 삭제했습니다. 약 1분 뒤 공개 웹사이트에도 반영됩니다.`);
 }
 
 async function exportStaticZip() {
@@ -1370,18 +1423,7 @@ $('en-pdf-input').addEventListener('change', e => {
 });
 
 $('btn-new-notice').addEventListener('click', () => startNewNotice());
-$('btn-delete-notice').addEventListener('click', () => {
-  if (!current?.id || !serverMode) return;
-  if (!confirm(`'${current.title}' 공고를 게시판에서 삭제할까요?`)) return;
-  runGuarded(async () => {
-    const res = await fetch(`api/notices/${encodeURIComponent(current.id)}`, { method: 'DELETE' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || '삭제에 실패했습니다.');
-    catalog = data.catalog;
-    startNewNotice();
-    setStatus('선택한 공고를 삭제했습니다. 공개 사이트에도 반영하려면 [현재 로컬 상태 GitHub 푸시]를 눌러 주세요.');
-  });
-});
+$('btn-delete-notice').addEventListener('click', () => runGuarded(deleteCurrentNotice));
 
 $('btn-save-draft').addEventListener('click', () => runGuarded(async () => {
   const draftNotice = { ...current, title: $('f-title').value.trim() || '작성 중 초안', fullTitle: $('f-full-title').value.trim(), year: Number($('f-year').value), round: $('f-round').value.trim(), family: $('f-family').value.trim(), bodyMarkdown: $('f-body').value };
