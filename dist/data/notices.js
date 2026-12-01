@@ -182,7 +182,7 @@ const data = /* CATALOG_JSON_START */
       ],
       "contentStatus": "verified",
       "postedAt": "2026-11-20T09:00:00+09:00",
-      "updatedAt": "2026-12-01T00:13:09.108Z",
+      "updatedAt": "2026-12-01T01:09:56.958Z",
       "docHeader": {
         "senderDept": "자연과학대학",
         "receiver": "전체학부(과)",
@@ -225,7 +225,18 @@ const data = /* CATALOG_JSON_START */
           "format": "ZIP",
           "href": "files/2027/2027-leader-r1/attachments/015c10ed55b9c95a3272277d.zip",
           "available": true,
-          "size": 193382
+          "size": 193382,
+          "status": "current"
+        },
+        {
+          "label": "2027년도 기초연구사업 1차 신규과제 공모 신청서식 수정 안내(리더연구).pdf",
+          "filename": "2027년도 기초연구사업 1차 신규과제 공모 신청서식 수정 안내(리더연구).pdf",
+          "format": "PDF",
+          "href": "files/2027/2027-leader-r1/attachments/485921b53a7025a9dd432881.pdf",
+          "available": true,
+          "size": 505044,
+          "status": "revised",
+          "revisionNote": "수정공고 반영 (2026-12-01)"
         }
       ],
       "bodyImages": [],
@@ -254,7 +265,26 @@ const data = /* CATALOG_JSON_START */
           "reviewed": true
         },
         "bodyText": "Apply online through IRIS. If an official university letter or institutional seal is required, send the first page of the application, the research plan, and required pledge forms to the department office (songh2@snu.ac.kr). Check the Korean official notice for internal submission deadlines, which may be earlier than the researcher IRIS deadline."
-      }
+      },
+      "revisions": [
+        {
+          "id": "rev-1796087326421",
+          "revNumber": 1,
+          "date": "2026-12-01",
+          "execNumber": "자연과학대학-59090(2026.11.24.)",
+          "title": "2027년도 기초연구사업 1차 신규과제 공모 신청서식 수정 안내(리더연구)",
+          "summary": "",
+          "changes": [
+            {
+              "field": "나. 주요 연구수행 실적 최근 5년:2022. 1. 1.~",
+              "before": "나. 주요 연구수행 실적 최근 5년:\n2021. 1. 1.~",
+              "after": "신청서식 중 [별첨1]예비연구계획서\n&lt;주관연구책임자 이력&gt;"
+            }
+          ],
+          "revisionGongmunBody": "1. 관련: 자연과학대학-58107(2026.11.18.), 산학협력단 연구중앙지원실-115470(2026.11.19.)\n2. 한국연구재단에서 시행하는 「2027년도 개인기초연구사업(리더연구) 1차 신규과제」공모 안내\n\n<table>\n  <tr><th>수정사항<\/th><th>변경 전<\/th><th>변경 후<\/th><\/tr>\n  <tr><td>신청서식 중 [별첨1]예비연구계획서<br>&lt;주관연구책임자 이력&gt;<\/td><td>나. 주요 연구수행 실적 최근 5년:<br>2021. 1. 1.~<\/td><td>나. 주요 연구수행 실적 최근 5년:<br>2022. 1. 1.~<\/td><\/tr>\n<\/table>",
+          "createdAt": "2026-12-01T01:08:46.421Z"
+        }
+      ]
     },
     {
       "id": "2027-early-career-r1",
