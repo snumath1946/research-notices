@@ -123,7 +123,7 @@ const data = /* CATALOG_JSON_START */
       "pinned": true,
       "family": "리더연구",
       "title": "리더연구",
-      "fullTitle": "2027년도 기초연구사업 1차 신규과제 공모 안내(리더연구)",
+      "fullTitle": "2027년도 기초연구사업 1차 신규과제 공모 신청서식 수정 안내(리더연구)",
       "program": "기초연구사업",
       "round": "1차 신규과제",
       "callRound": 1,
@@ -135,14 +135,14 @@ const data = /* CATALOG_JSON_START */
       ],
       "contentStatus": "verified",
       "postedAt": "2026-11-20T09:00:00+09:00",
-      "updatedAt": "2026-11-21T00:00:00.000Z",
+      "updatedAt": "2026-12-01T00:13:09.108Z",
       "docHeader": {
         "senderDept": "자연과학대학",
         "receiver": "전체학부(과)",
-        "title": "2027년도 기초연구사업 1차 신규과제 공모 안내(리더연구)",
-        "relatedDoc": "산학협력단 연구중앙지원실-112954(2026.11.18.)",
-        "leadOrder": "한국연구재단에서 시행하는 「2027년도 개인기초연구사업(리더연구) 1차 신규과제」 지원 계획이 붙임과 같이 공고되었으니 , 신청요강 등을 확인하시어 연구자가 신청할 수 있도록 안내하여 주시기 바랍니다.",
-        "execNumber": "자연과학대학-58107(2026.11.18.)",
+        "title": "2027년도 기초연구사업 1차 신규과제 공모 신청서식 수정 안내(리더연구)",
+        "relatedDoc": "자연과학대학-58107(2026.11.18.), 산학협력단 연구중앙지원실-115470(2026.11.19.)",
+        "leadOrder": "한국연구재단에서 시행하는 「2027년도 개인기초연구사업(리더연구) 1차 신규과제」공모 안내",
+        "execNumber": "자연과학대학-59090(2026.11.24.)",
         "senderTitle": "서울대학교 자연과학대학장"
       },
       "schedules": [
@@ -153,7 +153,7 @@ const data = /* CATALOG_JSON_START */
           "institutionEnd": "2026-12-10T13:00:00+09:00"
         }
       ],
-      "summary": "2027년도 기초연구사업 1차 신규과제(리더연구) 공모 안내 공문입니다.",
+      "summary": "2027년도 리더연구 공모 안내 공문입니다.",
       "sourceReference": "자연과학대학-58107(2026.11.18.) · kordoc 4.25.2 공문 원형 변환",
       "attachments": [
         {
@@ -171,6 +171,14 @@ const data = /* CATALOG_JSON_START */
           "href": "files/2027/2027-leader-r1/attachments/fafd9b810a9f91357c776a8b.zip",
           "available": true,
           "size": 24841445
+        },
+        {
+          "label": "01-01. 리더연구(유형A,B)_수정.zip",
+          "filename": "01-01. 리더연구(유형A,B)_수정.zip",
+          "format": "ZIP",
+          "href": "files/2027/2027-leader-r1/attachments/015c10ed55b9c95a3272277d.zip",
+          "available": true,
+          "size": 193382
         }
       ],
       "bodyImages": [],
@@ -180,13 +188,11 @@ const data = /* CATALOG_JSON_START */
           "alt": "리더연구: 사업내용부터 문의처까지의 공문 본문"
         }
       ],
-      "bodyMarkdown": "1. 관련: 산학협력단 연구중앙지원실-112954(2026.11.18.)\n2. 한국연구재단에서 시행하는 「2027년도 개인기초연구사업(리더연구) 1차 신규과제」 지원 계획이 붙임과 같이 공고되었으니 , 신청요강 등을 확인하시어 연구자가 신청할 수 있도록 안내하여 주시기 바랍니다.\n\n가. 사업내용\n\n<table>\n  <tr><th colspan=\"2\">사 업<\/th><th colspan=\"2\">세부 내용<\/th><\/tr>\n  <tr><td rowspan=\"6\" data-align=\"center\">리더연구<\/td><td rowspan=\"3\" data-align=\"center\">유형A<\/td><td data-align=\"center\">지원대상<\/td><td>▪국내대학 이공분야 교원(전임·비전임) 및 국(공)립·정부출연·민간 연구소의 연구원<\/td><\/tr>\n  <tr><td data-align=\"center\">연구비<\/td><td>▪연간 직접비 6.4억원 이내(단, 1차년도는 9개월분 연구비 지원), 간접비 별도<br>※ 1차년도는 연간 직접비 4.8억원 이내<\/td><\/tr>\n  <tr><td data-align=\"center\">연구기간<\/td><td>▪9년(5+4)<\/td><\/tr>\n  <tr><td rowspan=\"3\" data-align=\"center\">유형B<br>(Top-tier)<\/td><td data-align=\"center\">지원대상<\/td><td>▪국내대학 이공분야 교원(전임·비전임) 및 국(공)립·정부출연·민간 연구소의 연구원<br>※ 현재 리더연구를 수행하면서 `27년 3단계 진입 예정인 리더연구자도 신청 가능<\/td><\/tr>\n  <tr><td data-align=\"center\">연구비<\/td><td>▪연간 직접비 12.8억원 이내(단, 1차년도는 9개월분 연구비 지원), 간접비 별도<br>※ 1차년도는 연간 직접비 9.6억원 이내<\/td><\/tr>\n  <tr><td data-align=\"center\">연구기간<\/td><td>▪9년(5+4)<\/td><\/tr>\n<\/table>\n\n※ 간접비 분리지급 시행에 따라 <u>연구비는 직접비만 신청<\/u>하며 간접비는 선정 이후 재단이 산정하여 별도 지급, 자세한 내용은 [Ⅳ-1. 연구비 지급] 참조\n\n나. 신청기간\n\n<table>\n  <tr><th>구 분<\/th><th>리더<\/th><\/tr>\n  <tr><td>예비 연구계획서(1차) 연구책임자 접수기간<\/td><td>2026. 11. 25.(수) 14:00:00 ~ <u>2026. 12. 8.(화) 13:00:00<\/u><\/td><\/tr>\n  <tr><td data-align=\"center\">주관연구기관 검토/승인기간<\/td><td>2026. 11. 25.(수) 14:00:00 ~ <u>2026. 12. 10.(목) 13:00:00<\/u><\/td><\/tr>\n  <tr><td data-align=\"center\">신청절차<\/td><td>연구자 접수 ▷ 주관연구기관 승인 ▷ 신청완료<\/td><\/tr>\n<\/table>\n\n※ 1차 예비평가 후 2차 본평가 대상 과제 선정 통보▶본 연구계획서 접수 후 본 평가 실시(자세한 일정은 신청 요강 참고)\n\n다. 신청 확인 사항: <u>붙임의 신청요강 참조<\/u>\n\n라. 제출서류(IRIS 업로드) (※각 유형별 첨부파일 참고 요망)\n1) 연구계획서(연구내용) 및 대표적 연구실적(1개의 파일로 제출)\n2) 개인정보 및 과제정보 제공활용 동의서, 제3자 제공 동의서\n\n마. 신청방법: 범부처통합연구지원시스템(<u>IRIS, https://www.iris.go.kr<\/u>)을 통한 온라인 제출\n※ IRIS를 통한 과제신청을 위해 접수 전 필수 이행사항이 있으니 과제신청에 문제가 없도록 사전에 준비 요망\n※ 과제신청시 주관연구기관은 서울대학교 산학협력단(119-82-03684)으로 선택하여 신청 요망\n\n바. 아이리스 신청시 유의사항\n1) 연구개발비 편성 시 연구과제에서 인건비를 지급받는 경우 [현금]으로, 지급받지 않는 경우 [미지급 인건비 계상기준 금액]으로 기재\n- 학생인건비 계상금액은 <u>통합학생인건비(학생인건비 특례)<\/u>로 기재\n2) 연구장비 구입 계획이 있는 경우[연구개발비]탭에 금액(연구시설장비비)만 계상([연구장비]탭 작성 불필요)\n※ 과제선정 및 협약 이후 IRIS 협약변경을 통해 추후 연구시설장비 구축계획변경 신청서 등 증빙 제출\n3) 연구수당은 인건비(지급/미지급인건비+학생인건비)의 20% 범위 내에서 계상가능\n※ 최초 협약 이후 총 연구기간 종료까지 증액 불가\n\n사. 문의처\n1) 시스템 관련 문의: IRIS운영단(1877-2041)\n2) 사업 관련 문의처: 개인연구지원팀 리더연구 담당(042-869-6813)\n3) 산학협력단 협약 담당자\n\n<table>\n  <tr><td colspan=\"2\" data-align=\"center\">관악<\/td><td>연건분원 및 권역지원실 관리 대상을 제외한 전체<\/td><td>02-880-2025<\/td><\/tr>\n  <tr><td colspan=\"2\" data-align=\"center\">연건분원<\/td><td>의대, 의학연구원, 치대, 간호대<\/td><td>02-3668-7803<\/td><\/tr>\n  <tr><td rowspan=\"5\" data-align=\"center\">연구<br>권역<br>지원실<\/td><td data-align=\"center\">권역지원1부<\/td><td>건설환경종합연구소, 신소재공동연구소, 전력연구소, 항공우주신기술<br>연구소, 미래혁신연구원,로보틱스연구소<\/td><td>02-880-9719<\/td><\/tr>\n  <tr><td data-align=\"center\">권역지원2부<\/td><td>공학연구원, 산업시스템혁신연구소, 원자력미래기술정책연구소, 해양<br>시스템공학연구소, 데이터사이언스대학원, 데이터사이언스연구소<\/td><td>02-880-9725<\/td><\/tr>\n  <tr><td data-align=\"center\">권역지원3부<\/td><td>농업생명과학대학, 식물유전체육종연구소, 식품바이오융합연구소, 융합과학기술대학원, 융합과학연구소, 첨단융합학부 외(직영)<\/td><td>02-880-1150<\/td><\/tr>\n  <tr><td data-align=\"center\">권역지원4부<\/td><td>약학대학, 종합약학연구소, 인문대학, 사범대학, 학습과학연구소, 교육종합연구원, 학부대학<\/td><td>02-880-9711<\/td><\/tr>\n  <tr><td data-align=\"center\">권역지원5부<\/td><td>수의과대학, 생활과학대학, 사회과학연구원, 생명공학공동연구원<\/td><td>02-880-9788<\/td><\/tr>\n<\/table>\n\n붙임 1. 공고문 및 과제 신청 요강 각 1부.\n2. 신청 서식 1부.\n3. 신규과제 신청 관련 안내자료 1부.\n4. 온라인 신청 매뉴얼 1부. 끝.",
-      "bodyText": "1. 관련: 산학협력단 연구중앙지원실-112954(2026.11.18.)\n2. 한국연구재단에서 시행하는 「2027년도 개인기초연구사업(리더연구) 1차 신규과제」 지원 계획이 붙임과 같이 공고되었으니 , 신청요강 등을 확인하시어 연구자가 신청할 수 있도록 안내하여 주시기 바랍니다.\n\n가. 사업내용\n\n<table>\n  <tr><th colspan=\"2\">사 업<\/th><th colspan=\"2\">세부 내용<\/th><\/tr>\n  <tr><td rowspan=\"6\" data-align=\"center\">리더연구<\/td><td rowspan=\"3\" data-align=\"center\">유형A<\/td><td data-align=\"center\">지원대상<\/td><td>▪국내대학 이공분야 교원(전임·비전임) 및 국(공)립·정부출연·민간 연구소의 연구원<\/td><\/tr>\n  <tr><td data-align=\"center\">연구비<\/td><td>▪연간 직접비 6.4억원 이내(단, 1차년도는 9개월분 연구비 지원), 간접비 별도<br>※ 1차년도는 연간 직접비 4.8억원 이내<\/td><\/tr>\n  <tr><td data-align=\"center\">연구기간<\/td><td>▪9년(5+4)<\/td><\/tr>\n  <tr><td rowspan=\"3\" data-align=\"center\">유형B<br>(Top-tier)<\/td><td data-align=\"center\">지원대상<\/td><td>▪국내대학 이공분야 교원(전임·비전임) 및 국(공)립·정부출연·민간 연구소의 연구원<br>※ 현재 리더연구를 수행하면서 `27년 3단계 진입 예정인 리더연구자도 신청 가능<\/td><\/tr>\n  <tr><td data-align=\"center\">연구비<\/td><td>▪연간 직접비 12.8억원 이내(단, 1차년도는 9개월분 연구비 지원), 간접비 별도<br>※ 1차년도는 연간 직접비 9.6억원 이내<\/td><\/tr>\n  <tr><td data-align=\"center\">연구기간<\/td><td>▪9년(5+4)<\/td><\/tr>\n<\/table>\n\n※ 간접비 분리지급 시행에 따라 <u>연구비는 직접비만 신청<\/u>하며 간접비는 선정 이후 재단이 산정하여 별도 지급, 자세한 내용은 [Ⅳ-1. 연구비 지급] 참조\n\n나. 신청기간\n\n<table>\n  <tr><th>구 분<\/th><th>리더<\/th><\/tr>\n  <tr><td>예비 연구계획서(1차) 연구책임자 접수기간<\/td><td>2026. 11. 25.(수) 14:00:00 ~ <u>2026. 12. 8.(화) 13:00:00<\/u><\/td><\/tr>\n  <tr><td data-align=\"center\">주관연구기관 검토/승인기간<\/td><td>2026. 11. 25.(수) 14:00:00 ~ <u>2026. 12. 10.(목) 13:00:00<\/u><\/td><\/tr>\n  <tr><td data-align=\"center\">신청절차<\/td><td>연구자 접수 ▷ 주관연구기관 승인 ▷ 신청완료<\/td><\/tr>\n<\/table>\n\n※ 1차 예비평가 후 2차 본평가 대상 과제 선정 통보▶본 연구계획서 접수 후 본 평가 실시(자세한 일정은 신청 요강 참고)\n\n다. 신청 확인 사항: <u>붙임의 신청요강 참조<\/u>\n\n라. 제출서류(IRIS 업로드) (※각 유형별 첨부파일 참고 요망)\n1) 연구계획서(연구내용) 및 대표적 연구실적(1개의 파일로 제출)\n2) 개인정보 및 과제정보 제공활용 동의서, 제3자 제공 동의서\n\n마. 신청방법: 범부처통합연구지원시스템(<u>IRIS, https://www.iris.go.kr<\/u>)을 통한 온라인 제출\n※ IRIS를 통한 과제신청을 위해 접수 전 필수 이행사항이 있으니 과제신청에 문제가 없도록 사전에 준비 요망\n※ 과제신청시 주관연구기관은 서울대학교 산학협력단(119-82-03684)으로 선택하여 신청 요망\n\n바. 아이리스 신청시 유의사항\n1) 연구개발비 편성 시 연구과제에서 인건비를 지급받는 경우 [현금]으로, 지급받지 않는 경우 [미지급 인건비 계상기준 금액]으로 기재\n- 학생인건비 계상금액은 <u>통합학생인건비(학생인건비 특례)<\/u>로 기재\n2) 연구장비 구입 계획이 있는 경우[연구개발비]탭에 금액(연구시설장비비)만 계상([연구장비]탭 작성 불필요)\n※ 과제선정 및 협약 이후 IRIS 협약변경을 통해 추후 연구시설장비 구축계획변경 신청서 등 증빙 제출\n3) 연구수당은 인건비(지급/미지급인건비+학생인건비)의 20% 범위 내에서 계상가능\n※ 최초 협약 이후 총 연구기간 종료까지 증액 불가\n\n사. 문의처\n1) 시스템 관련 문의: IRIS운영단(1877-2041)\n2) 사업 관련 문의처: 개인연구지원팀 리더연구 담당(042-869-6813)\n3) 산학협력단 협약 담당자\n\n<table>\n  <tr><td colspan=\"2\" data-align=\"center\">관악<\/td><td>연건분원 및 권역지원실 관리 대상을 제외한 전체<\/td><td>02-880-2025<\/td><\/tr>\n  <tr><td colspan=\"2\" data-align=\"center\">연건분원<\/td><td>의대, 의학연구원, 치대, 간호대<\/td><td>02-3668-7803<\/td><\/tr>\n  <tr><td rowspan=\"5\" data-align=\"center\">연구<br>권역<br>지원실<\/td><td data-align=\"center\">권역지원1부<\/td><td>건설환경종합연구소, 신소재공동연구소, 전력연구소, 항공우주신기술<br>연구소, 미래혁신연구원,로보틱스연구소<\/td><td>02-880-9719<\/td><\/tr>\n  <tr><td data-align=\"center\">권역지원2부<\/td><td>공학연구원, 산업시스템혁신연구소, 원자력미래기술정책연구소, 해양<br>시스템공학연구소, 데이터사이언스대학원, 데이터사이언스연구소<\/td><td>02-880-9725<\/td><\/tr>\n  <tr><td data-align=\"center\">권역지원3부<\/td><td>농업생명과학대학, 식물유전체육종연구소, 식품바이오융합연구소, 융합과학기술대학원, 융합과학연구소, 첨단융합학부 외(직영)<\/td><td>02-880-1150<\/td><\/tr>\n  <tr><td data-align=\"center\">권역지원4부<\/td><td>약학대학, 종합약학연구소, 인문대학, 사범대학, 학습과학연구소, 교육종합연구원, 학부대학<\/td><td>02-880-9711<\/td><\/tr>\n  <tr><td data-align=\"center\">권역지원5부<\/td><td>수의과대학, 생활과학대학, 사회과학연구원, 생명공학공동연구원<\/td><td>02-880-9788<\/td><\/tr>\n<\/table>\n\n붙임 1. 공고문 및 과제 신청 요강 각 1부.\n2. 신청 서식 1부.\n3. 신규과제 신청 관련 안내자료 1부.\n4. 온라인 신청 매뉴얼 1부. 끝.",
+      "bodyMarkdown": "1. 관련: 자연과학대학-58107(2026.11.18.), 산학협력단 연구중앙지원실-115470(2026.11.19.)\n2. 한국연구재단에서 시행하는 「2027년도 개인기초연구사업(리더연구) 1차 신규과제」공모 안내\n\n<table>\n  <tr><th>수정사항<\/th><th>변경 전<\/th><th>변경 후<\/th><\/tr>\n  <tr><td>신청서식 중 [별첨1]예비연구계획서<br>&lt;주관연구책임자 이력&gt;<\/td><td>나. 주요 연구수행 실적 최근 5년:<br>2021. 1. 1.~<\/td><td>나. 주요 연구수행 실적 최근 5년:<br>2022. 1. 1.~<\/td><\/tr>\n<\/table>",
+      "bodyText": "1. 관련: 자연과학대학-58107(2026.11.18.), 산학협력단 연구중앙지원실-115470(2026.11.19.)\n2. 한국연구재단에서 시행하는 「2027년도 개인기초연구사업(리더연구) 1차 신규과제」공모 안내\n\n<table>\n  <tr><th>수정사항<\/th><th>변경 전<\/th><th>변경 후<\/th><\/tr>\n  <tr><td>신청서식 중 [별첨1]예비연구계획서<br>&lt;주관연구책임자 이력&gt;<\/td><td>나. 주요 연구수행 실적 최근 5년:<br>2021. 1. 1.~<\/td><td>나. 주요 연구수행 실적 최근 5년:<br>2022. 1. 1.~<\/td><\/tr>\n<\/table>",
       "extraction": {
-        "engine": "kordoc",
-        "version": "4.25.2",
-        "format": "gongmun-v2",
-        "sourceHash": "d630d548863315b24f847fd7c7082a925327d0f1e31f12419bfce5e0bb85d5dc"
+        "engine": "kordoc-wasm",
+        "version": "4.25.2"
       },
       "english": {
         "title": "Leader Grants",
@@ -196,10 +202,8 @@ const data = /* CATALOG_JSON_START */
           "kind": "nrf-official",
           "year": 2027,
           "callRound": 1,
-          "checkedAt": "2026-11-20",
           "title": "2027 first-round individual basic research call (MSIT)",
           "url": "https://eng.nrf.re.kr/page/62a7fecb-959a-4dcb-80ff-11dcd9913d1e?ac=view&postKey=bb73e9d3-24a2-4837-86e5-7697ba64e06b&boardKey=e0e1b6d7-f66f-4e5b-a69a-8a6e42ea8fb0",
-          "documentUrl": "https://eng.nrf.re.kr/download/post/loading/3c28676b-a042-4fd0-a8bc-0e9809e89e2f",
           "reviewed": true
         },
         "bodyText": "Apply online through IRIS. If an official university letter or institutional seal is required, send the first page of the application, the research plan, and required pledge forms to the department office (songh2@snu.ac.kr). Check the Korean official notice for internal submission deadlines, which may be earlier than the researcher IRIS deadline."
