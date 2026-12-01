@@ -16,6 +16,8 @@ let authRequired = false;
 let isAuthenticated = false;
 let browserKordoc = null;
 let current = null;
+let originalNoticeSnapshot = null;
+let originalRevisionCount = 0;
 let lastParsedResult = null;
 let lastUploadedSourceFile = null;
 let lastRevisionSourceFile = null;
@@ -694,7 +696,11 @@ function renderCatalogSidebar() {
   $('catalog-list').querySelectorAll('[data-open-id]').forEach(btn => {
     btn.addEventListener('click', () => {
       const found = catalog.notices.find(n => n.id === btn.dataset.openId);
-      if (found) loadNoticeIntoForm(found);
+      if (found) {
+        loadNoticeIntoForm(found);
+        setStatus(`'${found.title}' 기존 공고를 불러왔습니다. 위 주황색 상자에서 수정 공문을 올리거나 아래 내용을 바로 고친 뒤 저장하면 변경 전·후 비교와 제목 [수정공고] 표시가 자동 반영됩니다.`);
+        $('revision-studio-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     });
   });
 
@@ -737,9 +743,12 @@ function loadNoticeIntoForm(notice) {
   $('btn-attach-source-doc').hidden = true;
 
   const isExisting = (catalog.notices || []).some(n => n.id === current.id);
+  originalNoticeSnapshot = isExisting ? structuredClone(notice) : null;
+  originalRevisionCount = isExisting ? (current.revisions?.length || 0) : 0;
   $('btn-delete-notice').hidden = !isExisting || !serverMode;
   $('btn-open-revision').hidden = !isExisting;
   $('revision-studio-panel').hidden = !isExisting;
+  if ($('auto-rev-option-wrap')) $('auto-rev-option-wrap').hidden = !isExisting;
   $('btn-view-post').hidden = !isExisting;
   if (isExisting) $('btn-view-post').href = `index.html#/notice/${encodeURIComponent(current.id)}`;
   resetRevisionForm();
@@ -774,12 +783,13 @@ function loadNoticeIntoForm(notice) {
 }
 
 function startNewNotice() {
-  const defaultYear = Math.max(new Date().getFullYear() + 1, ...((catalog.notices || []).map(n => Number(n.year) || 0)));
+  const defaultYear = new Date().getFullYear();
+  const minOrder = Math.min(1, ...((catalog.notices || []).map(n => Number(n.order) || 1)));
   const uid = Math.random().toString(36).slice(2, 8);
   loadNoticeIntoForm({
     id: `${defaultYear}-notice-${uid}`,
     year: defaultYear,
-    order: (catalog.notices?.length || 0) + 1,
+    order: minOrder - 1,
     pinned: false,
     family: '',
     title: '',
@@ -802,6 +812,47 @@ function startNewNotice() {
     bodyText: ''
   });
   setStatus('새 공모 안내 작성을 시작합니다. 공문 파일을 끌어다 놓거나 [표준 공모 공문 양식 넣기]를 눌러 작성하세요.');
+}
+
+function detectAutoRevisionChanges(prev, next) {
+  const changes = [];
+  if (!prev) return changes;
+  if ((prev.fullTitle || '').trim() !== (next.fullTitle || '').trim()) {
+    changes.push({ field: '공문 제목', before: prev.fullTitle || '', after: next.fullTitle || '' });
+  }
+  const prevSched = prev.schedules?.[0] || {};
+  const nextSched = next.schedules?.[0] || {};
+  if ((prevSched.researcherEnd || '') !== (nextSched.researcherEnd || '')) {
+    changes.push({
+      field: '연구책임자 IRIS 접수 마감',
+      before: prevSched.researcherEnd ? M.formatKst(prevSched.researcherEnd) : '미지정',
+      after: nextSched.researcherEnd ? M.formatKst(nextSched.researcherEnd) : '미지정'
+    });
+  }
+  if ((prevSched.internalDocEnd || '') !== (nextSched.internalDocEnd || '')) {
+    changes.push({
+      field: '사전 서류·공문 제출 기한',
+      before: prevSched.internalDocEnd ? M.formatKst(prevSched.internalDocEnd) : '해당 없음',
+      after: nextSched.internalDocEnd ? M.formatKst(nextSched.internalDocEnd) : '해당 없음'
+    });
+  }
+  const prevAttNames = (prev.attachments || []).filter(a => a.status !== 'superseded').map(a => a.label || a.filename);
+  const nextAttNames = (next.attachments || []).filter(a => a.status !== 'superseded').map(a => a.label || a.filename);
+  if (JSON.stringify(prevAttNames) !== JSON.stringify(nextAttNames)) {
+    changes.push({
+      field: '첨부파일·신청서식',
+      before: prevAttNames.length ? prevAttNames.join(', ') : '없음',
+      after: nextAttNames.length ? nextAttNames.join(', ') : '없음'
+    });
+  }
+  if ((prev.bodyMarkdown || '').trim() !== (next.bodyMarkdown || '').trim() && changes.length === 0) {
+    changes.push({
+      field: '공문 본문 안내 내용',
+      before: '당초 게시된 공문 본문',
+      after: '수정된 공문 본문 (아래 본문 참조)'
+    });
+  }
+  return changes;
 }
 
 function buildNoticePayload() {
@@ -848,6 +899,25 @@ function buildNoticePayload() {
     bodyText: body,
     bodyImages: []
   };
+
+  const autoRevChecked = $('opt-auto-revision') ? $('opt-auto-revision').checked : true;
+  if (originalNoticeSnapshot && autoRevChecked && (notice.revisions?.length || 0) === originalRevisionCount) {
+    const autoChanges = detectAutoRevisionChanges(originalNoticeSnapshot, notice);
+    if (autoChanges.length) {
+      if (!Array.isArray(notice.revisions)) notice.revisions = [];
+      notice.revisions.push({
+        id: `rev-${Date.now()}`,
+        revNumber: notice.revisions.length + 1,
+        date: todayKstIsoDate(),
+        execNumber: notice.docHeader?.execNumber || '',
+        title: '공고 내용 일부 수정 안내',
+        summary: `${autoChanges.map(c => c.field).join(', ')} 항목이 수정되었습니다.`,
+        changes: autoChanges,
+        revisionGongmunBody: '',
+        createdAt: new Date().toISOString()
+      });
+    }
+  }
 
   const enTitle = $('f-en-title').value.trim();
   const enSummary = $('f-en-summary').value.trim();
