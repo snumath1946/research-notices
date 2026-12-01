@@ -144,7 +144,7 @@
     const years = M.getYears(notices);
     const latestYear = years[0] || new Date().getFullYear();
     const state = {
-      year: params.get('year') || (archiveMode ? 'all' : String(latestYear)),
+      year: params.get('year') || 'all',
       query: params.get('q') || '',
       family: params.get('family') || 'all',
       status: params.get('status') || 'all'
@@ -225,7 +225,7 @@
       state.status = document.getElementById('f-status').value;
 
       const nextParams = new URLSearchParams();
-      if (state.year && state.year !== (archiveMode ? 'all' : String(latestYear))) nextParams.set('year', state.year);
+      if (state.year && state.year !== 'all') nextParams.set('year', state.year);
       if (state.query.trim()) nextParams.set('q', state.query.trim());
       if (state.family !== 'all') nextParams.set('family', state.family);
       if (state.status !== 'all') nextParams.set('status', state.status);
@@ -264,6 +264,13 @@
         return `<span class="badge-revised">${esc(label)}</span>`;
       };
 
+      const titleRevPrefix = n => {
+        const revs = Array.isArray(n.revisions) ? n.revisions : [];
+        if (!revs.length) return '';
+        const revNum = revs[revs.length - 1].revNumber || revs.length;
+        return `<span class="title-rev-tag">${isEn ? `[Amended #${revNum}]` : `[수정공고 ${revNum}차]`}</span> `;
+      };
+
       if (viewMode === 'card') {
         mount.innerHTML = `<div class="card-grid">${filtered.map(n => {
           const sched = M.getPrimarySchedule(n);
@@ -275,7 +282,7 @@
                 <span style="font-size:0.8rem;font-weight:700;color:var(--navy);">${n.year} · ${esc(n.displayRound || n.round)}</span>
                 <span style="display:inline-flex;gap:6px;align-items:center;">${revisionBadge(n)}${statusBadge(n)}</span>
               </div>
-              <h3 style="margin:0 0 6px;font-size:1.15rem;">${esc(n.displayTitle || n.title)}</h3>
+              <h3 style="margin:0 0 6px;font-size:1.15rem;">${titleRevPrefix(n)}${esc(n.displayTitle || n.title)}</h3>
               <p style="margin:0 0 14px;font-size:0.86rem;color:var(--secondary);line-height:1.5;">${esc(n.displayFullTitle || n.fullTitle)}</p>
             </div>
             <div style="border-top:1px solid var(--line-soft);padding-top:12px;font-size:0.83rem;">
@@ -315,7 +322,7 @@
                       <span style="color:var(--navy);font-weight:700;">${esc(n.displayTitle || n.title)}</span>
                       ${revisionBadge(n)}
                     </div>
-                    <div class="board-item-title">${esc(n.displayFullTitle || n.fullTitle)}</div>
+                    <div class="board-item-title">${titleRevPrefix(n)}${esc(n.displayFullTitle || n.fullTitle)}</div>
                     <div class="board-item-sub">${esc(subInfo)}</div>
                   </a>
                 </td>
@@ -515,7 +522,7 @@
             ${hdr.via || n.via ? `<dt>경 유</dt><dd>${esc(n.via)}</dd>` : ''}
             ${hdr.execNumber ? `<dt>시 행</dt><dd>${esc(hdr.execNumber)}</dd>` : ''}
             <dt>제 목</dt>
-            <dd class="gongmun-dochead-title">${esc(n.fullTitle)}</dd>
+            <dd class="gongmun-dochead-title">${sortedRevs.length ? `<span class="title-rev-tag">[수정공고 ${sortedRevs[0].revNumber}차]</span> ` : ''}${esc(n.fullTitle)}</dd>
           </dl>
         </header>
         ${G.renderGongmunHtml(bodySource)}
