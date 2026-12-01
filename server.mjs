@@ -441,7 +441,8 @@ export async function handlePortalRequest(req, res) {
     const data = await readFile(targetPath);
     res.writeHead(200, {
       'Content-Type': contentType,
-      'Cache-Control': ext === '.wasm' ? 'public, max-age=3600' : 'no-cache',
+      'Cache-Control': ext === '.wasm' ? 'public, max-age=3600' : 'no-store, no-cache, must-revalidate, max-age=0',
+      'Pragma': 'no-cache',
       'X-Content-Type-Options': 'nosniff'
     });
     res.end(req.method === 'HEAD' ? undefined : data);

@@ -781,6 +781,12 @@ button { cursor: pointer; background: none; border: none; }
   font-weight: 700;
   white-space: nowrap;
 }
+.title-rev-tag {
+  display: inline-block;
+  color: #c2410c;
+  font-weight: 800;
+  margin-right: 2px;
+}
 
 .revision-panel {
   background: #ffffff;
