@@ -182,7 +182,7 @@ const data = /* CATALOG_JSON_START */
       ],
       "contentStatus": "verified",
       "postedAt": "2026-11-20T09:00:00+09:00",
-      "updatedAt": "2026-12-01T01:09:56.958Z",
+      "updatedAt": "2026-12-01T01:10:12.561Z",
       "docHeader": {
         "senderDept": "자연과학대학",
         "receiver": "전체학부(과)",
