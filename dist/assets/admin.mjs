@@ -748,6 +748,7 @@ function loadNoticeIntoForm(notice) {
   $('btn-delete-notice').hidden = !isExisting;
   $('btn-open-revision').hidden = !isExisting;
   $('revision-studio-panel').hidden = !isExisting;
+  if ($('step1-panel')) $('step1-panel').hidden = isExisting;
   if ($('auto-rev-option-wrap')) $('auto-rev-option-wrap').hidden = !isExisting;
   $('btn-view-post').hidden = !isExisting;
   if (isExisting) $('btn-view-post').href = `index.html#/notice/${encodeURIComponent(current.id)}`;

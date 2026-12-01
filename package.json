@@ -1,6 +1,6 @@
 {
   "name": "snu-math-research-notices",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "private": true,
   "type": "module",
   "description": "서울대학교 수리과학부 연구과제 공모 안내 통합 웹 포털 (웹 내장 kordoc 공문 파서·접근 보호·GitHub 자동 푸시)",

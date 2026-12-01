@@ -7,17 +7,17 @@
   <meta name="robots" content="noindex,nofollow">
   <title>공모 공문 등록·관리 | 서울대학교 수리과학부</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/styles.css?v=2.5">
-  <link rel="stylesheet" href="assets/gongmun.css?v=2.5">
-  <link rel="stylesheet" href="assets/admin.css?v=2.5">
-  <script defer src="data/admin-lock.js?v=2.5"></script>
-  <script defer src="data/notices.js?v=2.5"></script>
+  <link rel="stylesheet" href="assets/styles.css?v=2.6">
+  <link rel="stylesheet" href="assets/gongmun.css?v=2.6">
+  <link rel="stylesheet" href="assets/admin.css?v=2.6">
+  <script defer src="data/admin-lock.js?v=2.6"></script>
+  <script defer src="data/notices.js?v=2.6"></script>
   <script defer src="vendor/jszip/jszip.min.js"></script>
-  <script defer src="assets/gongmun-engine.js?v=2.5"></script>
-  <script defer src="assets/model.js?v=2.5"></script>
-  <script defer src="assets/draft-store.js?v=2.5"></script>
-  <script defer src="assets/github-store.js?v=2.5"></script>
-  <script type="module" src="assets/admin.mjs?v=2.5"></script>
+  <script defer src="assets/gongmun-engine.js?v=2.6"></script>
+  <script defer src="assets/model.js?v=2.6"></script>
+  <script defer src="assets/draft-store.js?v=2.6"></script>
+  <script defer src="assets/github-store.js?v=2.6"></script>
+  <script type="module" src="assets/admin.mjs?v=2.6"></script>
 </head>
 <body>
   <a class="skip-link" href="#studio">본문 바로가기</a>
@@ -198,8 +198,8 @@
           </div>
         </section>
 
-        <!-- STEP 1: 웹 내장 kordoc 공문 즉시 파싱 -->
-        <section class="panel" aria-labelledby="step1-title">
+        <!-- STEP 1: 웹 내장 kordoc 공문 즉시 파싱 (신규 공고 작성 시에만 표시 — 기존 공고 원문 보호) -->
+        <section class="panel" id="step1-panel" aria-labelledby="step1-title">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <h2 id="step1-title">1. 접수 공문 파일 바로 분석 (웹 내장 kordoc)</h2>
             <button type="button" class="btn btn-outline btn-sm" id="btn-attach-source-doc" hidden>방금 분석한 원본 공문도 첨부파일에 추가</button>
