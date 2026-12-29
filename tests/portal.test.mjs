@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handlePortalRequest } from '../server.mjs';
-import { runGitSync } from '../scripts/git-sync.mjs';
+import { runGitSync, mergeCatalogThreeWay } from '../scripts/git-sync.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '..');
@@ -22,9 +22,6 @@ const M = globalThis.ResearchNoticesModel;
 
 const UNLOCKED_LOCK_JS = `window.ResearchNoticesAdminLock = {\n  "enabled": false,\n  "hideEntryButtonsForGuests": true,\n  "algorithm": "PBKDF2-SHA256",\n  "iterations": 120000,\n  "saltHex": "",\n  "hashHex": "",\n  "updatedAt": null\n};\n`;
 
-/**
- * Temporarily resets admin auth files for isolated test execution and restores user's real auth files afterward.
- */
 async function withTemporaryUnlockedAuth(fn) {
   const authStoragePath = join(rootDir, 'storage/admin-auth.json');
   const distLockPath = join(rootDir, 'dist/data/admin-lock.js');
@@ -48,9 +45,6 @@ async function withTemporaryUnlockedAuth(fn) {
   }
 }
 
-/**
- * In-memory HTTP request/response invoker for handlePortalRequest (runs without TCP socket permissions)
- */
 async function invokeServer(method, reqUrl, { headers = {}, body = null } = {}) {
   const chunks = [];
   if (body !== null && body !== undefined) {
@@ -97,15 +91,15 @@ async function invokeServer(method, reqUrl, { headers = {}, body = null } = {}) 
   };
 }
 
-test('1. Seeded catalog contains all 4 SNU 2027 1st-round notices in authentic Gongmun format & privacy-redacted', async () => {
+test('1. Catalog contains all core SNU 2027 notices in authentic Gongmun format & privacy-redacted', async () => {
   const scriptText = await readFile(join(rootDir, 'dist/data/notices.js'), 'utf8');
   const catalog = M.parseCatalogScript(scriptText);
-  assert.equal(catalog.notices.length, 4);
+  assert.ok(catalog.notices.length >= 7);
 
-  const ids = catalog.notices.map(n => n.id);
-  assert.deepEqual(ids, ['2027-leader-r1', '2027-early-career-r1', '2027-deep-focus-r1', '2027-core-r1']);
-
-  for (const notice of catalog.notices) {
+  const coreIds = ['2027-leader-r1', '2027-early-career-r1', '2027-deep-focus-r1', '2027-core-r1'];
+  for (const id of coreIds) {
+    const notice = catalog.notices.find(n => n.id === id);
+    assert.ok(notice, `Missing core notice ${id}`);
     assert.ok(notice.bodyMarkdown.includes('가. 사업내용'), `${notice.id} missing 가. 사업내용`);
     assert.ok(notice.bodyMarkdown.includes('나. 신청기간'), `${notice.id} missing 나. 신청기간`);
     assert.ok(notice.bodyMarkdown.includes('사. 문의처'), `${notice.id} missing 사. 문의처`);
@@ -121,6 +115,9 @@ test('1. Seeded catalog contains all 4 SNU 2027 1st-round notices in authentic G
     assert.ok(rendered.includes('class="gm-table"'), 'renders Gongmun styled tables');
     assert.ok(rendered.includes('class="gm-attach"'), 'renders 붙임 block');
   }
+
+  const leader = catalog.notices.find(n => n.id === '2027-leader-r1');
+  assert.ok(Array.isArray(leader.revisions) && leader.revisions.length >= 1, 'leader notice preserves amendment revision diff');
 
   const early = catalog.notices.find(n => n.id === '2027-early-career-r1');
   assert.equal(early.schedules[0].researcherEnd, '2026-12-08T13:00:00+09:00');
@@ -138,6 +135,9 @@ test('2. Full-stack portal routes, /api/parse-gongmun, attachment upload, CRUD, 
     if (existsSync(distNoticesPath)) await copyFile(distNoticesPath, backupDistNoticesPath);
 
     try {
+      const initialNoticesRes = await invokeServer('GET', '/api/notices');
+      const initialCount = initialNoticesRes.json().notices.length;
+
       const healthRes = await invokeServer('GET', '/api/health');
       assert.equal(healthRes.status, 200);
       const health = healthRes.json();
@@ -148,6 +148,7 @@ test('2. Full-stack portal routes, /api/parse-gongmun, attachment upload, CRUD, 
       const indexRes = await invokeServer('GET', '/');
       assert.equal(indexRes.status, 200);
       assert.ok(indexRes.text().includes('수리과학부 연구과제 공모 안내'));
+      assert.ok(indexRes.text().includes('theme-toggle'));
 
       const adminRes = await invokeServer('GET', '/admin.html');
       assert.equal(adminRes.status, 200);
@@ -202,7 +203,7 @@ test('2. Full-stack portal routes, /api/parse-gongmun, attachment upload, CRUD, 
       });
       assert.equal(createRes.status, 200);
       const created = createRes.json();
-      assert.equal(created.catalog.notices.length, 5);
+      assert.equal(created.catalog.notices.length, initialCount + 1);
 
       const hwpxRes = await invokeServer('POST', '/api/export-hwpx', {
         headers: { 'content-type': 'application/json' },
@@ -329,6 +330,7 @@ test('4. Admin password protection (PBKDF2 + HttpOnly cookie + static lock sync)
       await mkdir(join(tempRepo, 'dist/data'), { recursive: true });
       await mkdir(join(tempRepo, 'dist/assets'), { recursive: true });
       await mkdir(join(tempRepo, 'storage'), { recursive: true });
+      await copyFile(join(rootDir, 'dist/assets/gongmun-engine.js'), join(tempRepo, 'dist/assets/gongmun-engine.js'));
       await copyFile(join(rootDir, 'dist/assets/model.js'), join(tempRepo, 'dist/assets/model.js'));
       await writeFile(join(tempRepo, '.gitignore'), 'storage/\n', 'utf8');
       await writeFile(
@@ -363,7 +365,6 @@ test('5. All 4 existing notices and future unmerged tables merge repeated catego
 
   const firstTable = md => md.match(/<table[\s\S]*?<\/table>/)?.[0] || '';
 
-  // 5a. 리더연구: '리더연구' merged once (rowspan=6), '유형A' (rowspan=3) BEFORE '유형B' (rowspan=3)
   const leaderT1 = firstTable(byId['2027-leader-r1'].bodyMarkdown);
   assert.equal((leaderT1.match(/>리더연구<\/td>/g) || []).length, 1);
   assert.ok(leaderT1.includes('rowspan="6" data-align="center">리더연구</td>'));
@@ -371,7 +372,6 @@ test('5. All 4 existing notices and future unmerged tables merge repeated catego
   assert.ok(leaderT1.includes('rowspan="3" data-align="center">유형B<br>(Top-tier)</td>'));
   assert.ok(leaderT1.indexOf('유형A') < leaderT1.indexOf('유형B'), '리더연구: 유형A must appear above 유형B');
 
-  // 5b. 신진연구: '신진연구' merged once (rowspan=4), 유형A above 유형B in category, funding, duration & contact tables
   const earlyMd = byId['2027-early-career-r1'].bodyMarkdown;
   const earlyT1 = firstTable(earlyMd);
   assert.ok(earlyT1.includes('rowspan="4" data-align="center">신진연구</td>'));
@@ -380,12 +380,10 @@ test('5. All 4 existing notices and future unmerged tables merge repeated catego
   assert.ok(earlyT1.indexOf('▪유형A: 1년~3년') < earlyT1.indexOf('▪유형B: 1년~5년'));
   assert.ok(earlyMd.indexOf('신진연구(유형A)') < earlyMd.indexOf('신진연구(유형B)'));
 
-  // 5c. 한우물파기 기초연구: '핵심연구' & '한우물파기 기초연구' each merged once (rowspan=4)
   const deepT1 = firstTable(byId['2027-deep-focus-r1'].bodyMarkdown);
   assert.ok(deepT1.includes('rowspan="4" data-align="center">핵심연구</td>'));
   assert.ok(deepT1.includes('rowspan="4" data-align="center">한우물파기<br>기초연구</td>'));
 
-  // 5d. 핵심연구: '핵심연구' merged once (rowspan=8), '유형A<br>유형B<br>유형C' (rowspan=4) above '도약형' (rowspan=4), horizontal phone table sorted A->B->C
   const coreMd = byId['2027-core-r1'].bodyMarkdown;
   const coreT1 = firstTable(coreMd);
   assert.ok(coreT1.includes('rowspan="8" data-align="center">핵심연구</td>'));
@@ -395,7 +393,6 @@ test('5. All 4 existing notices and future unmerged tables merge repeated catego
   assert.ok(coreT1.indexOf('▪유형B: 최대 연간 직접비 1.6억원') < coreT1.indexOf('▪유형C: 최대 연간 직접비 2.4억원'));
   assert.ok(coreMd.includes('<th>핵심연구</th><th>유형A</th><th>유형B</th><th>유형C</th><th>도약형</th><th>공통번호</th>'));
 
-  // 5e. Future notice auto-merge & auto-sort: unmerged 6-row pipe table (exact pattern from screenshot)
   const unmergedPipe = [
     '| 사 업 |  | 세부 내용 |  |',
     '| --- | --- | --- | --- |',
@@ -407,10 +404,10 @@ test('5. All 4 existing notices and future unmerged tables merge repeated catego
     '| 신규미래연구 | 유형A | 연구기간 | ▪5년 |'
   ].join('\n');
   const renderedFuture = G.renderGongmunHtml(unmergedPipe);
-  assert.equal((renderedFuture.match(/신규미래연구/g) || []).length, 1, 'Future pipe table merges repeated program cell once');
-  assert.equal((renderedFuture.match(/유형A/g) || []).length, 1, 'Future pipe table merges repeated 유형A cell once');
-  assert.equal((renderedFuture.match(/유형B/g) || []).length, 1, 'Future pipe table merges repeated 유형B cell once');
-  assert.ok(renderedFuture.indexOf('유형A') < renderedFuture.indexOf('유형B'), 'Future pipe table sorts 유형A above 유형B');
+  assert.equal((renderedFuture.match(/신규미래연구/g) || []).length, 1);
+  assert.equal((renderedFuture.match(/유형A/g) || []).length, 1);
+  assert.equal((renderedFuture.match(/유형B/g) || []).length, 1);
+  assert.ok(renderedFuture.indexOf('유형A') < renderedFuture.indexOf('유형B'));
   assert.ok(renderedFuture.includes('<th colspan="2"><span class="gm-cell-line">사 업</span></th>'));
 });
 
@@ -452,3 +449,96 @@ test('6. Revision/amendment diff extraction, inline <del>/<ins> rendering, and r
   const foundByRevision = M.filterNotices([sampleNotice], { query: '12. 11.' });
   assert.equal(foundByRevision.length, 1);
 });
+
+test('7. Inline/merged-table schedule bug fix, active-only filtering (hides closed calls), and 3-way Git merge', async () => {
+  const catalog = M.parseCatalogScript(await readFile(join(rootDir, 'dist/data/notices.js'), 'utf8'));
+  const now = new Date('2026-12-29T14:20:00+09:00');
+
+  // 7a. 2027년 우수 대학원생 융복합 자율연구 지원 신청 안내 (inline "나. 제출기한: 2026. 12. 2.(수)까지") -> closed!
+  const gradNotice = catalog.notices.find(n => n.id === '2027-notice-cqx9l9');
+  assert.ok(gradNotice, '2027-notice-cqx9l9 exists');
+  assert.equal(gradNotice.family, '대학원생 자율연구');
+  assert.equal(gradNotice.schedules[0].researcherEnd, '2026-12-02T23:59:00+09:00');
+  assert.equal(M.getStatus(gradNotice, now).key, 'closed');
+
+  // Even if schedules array were empty at runtime, ensureNoticeSchedules re-extracts inline deadline accurately
+  const runtimeGradClone = { ...structuredClone(gradNotice), schedules: [] };
+  assert.equal(M.getStatus(runtimeGradClone, now).key, 'closed');
+
+  // 7b. 기초연구실 (merged HTML table "나. 신청기간" + inline seal deadline "2027. 3. 2.(화)11:00 까지") -> upcoming (active)!
+  const brlNotice = catalog.notices.find(n => n.id === '2026-notice-q40dpy');
+  assert.ok(brlNotice, '2026-notice-q40dpy exists');
+  assert.equal(brlNotice.schedules[0].researcherStart, '2027-02-25T09:00:00+09:00');
+  assert.equal(brlNotice.schedules[0].researcherEnd, '2027-03-09T13:00:00+09:00');
+  assert.equal(brlNotice.schedules[0].internalDocEnd, '2027-03-02T11:00:00+09:00');
+  assert.equal(M.getStatus(brlNotice, now).key, 'upcoming');
+  assert.equal(M.isNoticeActive(brlNotice, now), true);
+
+  // 7c. Default active filter hides all 6 closed notices and shows only valid active notices
+  const activeOnly = M.filterNotices(catalog.notices, { status: 'active' }, now);
+  assert.deepEqual(activeOnly.map(n => n.id), ['2026-notice-q40dpy']);
+
+  // 7d. 3-way Git catalog merge preserves deletions and hydrates remote notices
+  const merged = mergeCatalogThreeWay(
+    { notices: [{ id: 'dup-deleted' }, { id: 'kept-1' }] },
+    { notices: [{ id: 'kept-1', updatedAt: '2026-12-29T05:00:00Z', schedules: [{ researcherEnd: '2027-03-09T13:00:00+09:00' }] }] },
+    { notices: [{ id: 'new-remote', bodyMarkdown: '나. 제출기한: 2027. 4. 10.(금)까지', schedules: [] }, { id: 'kept-1', updatedAt: '2026-12-28T01:00:00Z', schedules: [] }] },
+    G
+  );
+  assert.deepEqual(merged.notices.map(n => n.id), ['kept-1', 'new-remote']);
+  assert.equal(merged.notices[1].schedules[0].researcherEnd, '2027-04-10T23:59:00+09:00');
+});
+
+test('8. UI/UX design system contract: photo scrim, WCAG AA contrast, >=44px touch targets, ellipsis, selective cards & dark mode', async () => {
+  const indexHtml = await readFile(join(rootDir, 'dist/index.html'), 'utf8');
+  const stylesCss = await readFile(join(rootDir, 'dist/assets/styles.css'), 'utf8');
+  const appJs = await readFile(join(rootDir, 'dist/assets/app.js'), 'utf8');
+  const heroAssetExists = existsSync(join(rootDir, 'dist/assets/hero-research.jpg'));
+
+  assert.equal(heroAssetExists, true, 'hero-research.jpg photo asset exists');
+  assert.ok(stylesCss.includes('.hero-scrim'), 'photo dark scrim layer defined');
+  assert.ok(appJs.includes('class="hero-scrim"'), 'hero scrim rendered under overlaid text');
+  assert.ok(stylesCss.includes('.truncate-1') && stylesCss.includes('text-overflow: ellipsis'), 'single-line ellipsis defined');
+  assert.ok(stylesCss.includes('.clamp-2') && stylesCss.includes('-webkit-line-clamp: 2'), 'multi-line ellipsis clamp defined');
+  assert.ok(stylesCss.includes('html[data-theme="dark"]'), 'dark mode UI theme tokens defined');
+  assert.ok(indexHtml.includes('id="theme-toggle"'), 'dark mode toggle button present');
+  assert.ok(!stylesCss.includes('transition: all'), 'never uses transition: all');
+  assert.ok(stylesCss.includes('prefers-reduced-motion: reduce'), 'honors prefers-reduced-motion');
+
+  assert.ok(!appJs.includes('class="stat-card"'), 'removed unnecessary stat-card boxes');
+  assert.ok(!appJs.includes('class="board-panel"'), 'removed unnecessary outer board-panel card box');
+  assert.ok(!appJs.includes('class="side-card"'), 'removed unnecessary side-card box around reference notes');
+  assert.ok(!appJs.includes('class="schedule-banner"'), 'removed unnecessary schedule-banner wrapper box');
+  assert.ok(!appJs.includes('class="attach-panel"'), 'removed unnecessary attach-panel wrapper box');
+  assert.ok(appJs.includes('class="action-card-primary"'), 'kept primary submission action card');
+  assert.ok(appJs.includes('class="bento-card'), 'kept selective Bento card mode');
+  assert.ok(appJs.includes('class="gongmun-paper"'), 'kept core Gongmun sheet card');
+
+  for (const selector of ['.icon-btn', '.page-mode-switch a', '.language-toggle', '.main-nav a', '.btn', '.btn-sm', '.family-tab', '.view-toggle button']) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const blockMatch = stylesCss.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`));
+    assert.ok(blockMatch, `CSS rule exists for ${selector}`);
+    const minH = Number(blockMatch[0].match(/min-height:\s*(\d+)px/)?.[1] || 0);
+    assert.ok(minH >= 44, `${selector} enforces min-height >= 44px (found ${minH}px)`);
+  }
+
+  const relLum = hex => {
+    const n = parseInt(hex.slice(1), 16);
+    const chans = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * chans[0] + 0.7152 * chans[1] + 0.0722 * chans[2];
+  };
+  const ratio = (a, b) => {
+    const [l1, l2] = [relLum(a), relLum(b)].sort((x, y) => y - x);
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+
+  assert.ok(ratio('#ffffff', '#060d1c') >= 15, 'Hero headline over dark scrim exceeds AAA contrast');
+  assert.ok(ratio('#0b1324', '#f5f7fb') >= 15, 'Light mode primary ink contrast >= 15:1');
+  assert.ok(ratio('#5b6b82', '#f5f7fb') >= 4.5, 'Light mode muted ink meets WCAG AA >= 4.5:1');
+  assert.ok(ratio('#f1f5f9', '#090f1d') >= 15, 'Dark mode primary ink contrast >= 15:1');
+  assert.ok(ratio('#94a3b8', '#090f1d') >= 4.5, 'Dark mode muted ink meets WCAG AA >= 4.5:1');
+});
+

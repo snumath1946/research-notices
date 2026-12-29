@@ -828,8 +828,8 @@
     if (!m) return null;
     const [, y, mo, d, hh, mm, ss] = m;
     const pad = v => String(v).padStart(2, '0');
-    const hour = hh !== undefined ? pad(hh) : (isEnd ? '18' : '09');
-    const min = mm !== undefined ? pad(mm) : '00';
+    const hour = hh !== undefined ? pad(hh) : (isEnd ? '23' : '09');
+    const min = mm !== undefined ? pad(mm) : (isEnd && hh === undefined ? '59' : '00');
     const sec = ss !== undefined ? pad(ss) : '00';
     return `${y}-${pad(mo)}-${pad(d)}T${hour}:${min}:${sec}+09:00`;
   }
@@ -838,13 +838,13 @@
     const clean = stripTags(text).replace(/\\~/g, '~');
     const parts = clean.split(/\s*[~∼～]\s*/);
     if (parts.length >= 2) {
-      let start = parseKstDateTime(parts[0], false);
+      const start = parseKstDateTime(parts[0], false);
       let endRaw = parts[1];
       if (!/20\d{2}/.test(endRaw)) {
         const ym = parts[0].match(/(20\d{2})/);
         if (ym) endRaw = `${ym[1]}. ${endRaw}`;
       }
-      let end = parseKstDateTime(endRaw, true);
+      const end = parseKstDateTime(endRaw, true);
       if (start && end) return { start, end };
     }
     const single = parseKstDateTime(clean, true);
@@ -860,30 +860,100 @@
 
     for (const item of items) {
       if (item.type === 'text') {
-        const c = compact(item.text);
-        if (/^[가-하]\.신청기간/.test(c)) { inScheduleSection = true; continue; }
-        if (inScheduleSection && /^[다-하]\./.test(c)) { inScheduleSection = false; }
-      }
-      if (item.type === 'table' && inScheduleSection) {
-        const rows = item.table.cells || [];
-        if (rows[0]?.[1]?.text) {
-          const hdr = normalizeTypeOrderInText(stripTags(rows[0][1].text).replace(/\s+/g, ' ').trim());
-          if (hdr && hdr !== '내용' && hdr !== '일정') label = hdr;
+        const plain = stripTags(item.text).trim();
+        const c = compact(plain);
+
+        // 1) Inline section header or inline deadline (e.g. "나. 제출기한: 2026. 12. 2.(수)까지")
+        if (/^(?:[가-하]\.|[1-9]\d*\)|\([1-9]\)|[□■▪○◦-])?\s*(?:신청|접수|제출)\s*(?:기간|기한|일정)/.test(plain)) {
+          inScheduleSection = true;
+          const afterColon = plain.includes(':') || plain.includes('：')
+            ? plain.split(/[:：]/).slice(1).join(':')
+            : plain;
+          const inlineRange = parseDateRange(afterColon);
+          if (inlineRange && !researcherEnd) {
+            researcherStart = inlineRange.start || researcherStart;
+            researcherEnd = inlineRange.end || researcherEnd;
+          }
+          continue;
         }
-        for (const row of rows.slice(1)) {
-          const key = compact(row[0]?.text || '');
-          const val = row.slice(1).map(c => c?.text || '').join(' ');
-          if (!key || !val) continue;
-          const range = parseDateRange(val);
-          if (!range) continue;
-          if (/연구책임자|연구자접수|예비연구계획서/.test(key)) {
+
+        if (inScheduleSection && /^[다-하]\./.test(c) && !/(?:신청|접수|제출)(?:기간|기한)/.test(c)) {
+          inScheduleSection = false;
+        }
+
+        // If inside schedule section and a plain text line carries dates
+        if (inScheduleSection && !researcherEnd && /20\d{2}/.test(plain)) {
+          const range = parseDateRange(plain);
+          if (range) {
             researcherStart = range.start || researcherStart;
             researcherEnd = range.end || researcherEnd;
-          } else if (/주관연구기관|주관기관|검토\/?승인/.test(key)) {
+          }
+        }
+
+        // 2) Prior internal official-letter / seal deadline notes in body text
+        // (e.g. "※ 계획서 내 첨부3 주관연구개발기관 지원확약서 직인날인은 2027. 3. 2.(화)11:00 까지 공문으로 요청")
+        if (!internalDocEnd && /(?:직인\s*날인|확약서.*직인|사전\s*(?:공문|서류)|공문(?:으로)?\s*(?:요청|제출))/.test(plain) && /20\d{2}/.test(plain)) {
+          const sealMatch = plain.match(/(20\d{2}\s*[.년/-]\s*\d{1,2}\s*[.월/-]\s*\d{1,2}[\s.일]*(?:\([^)]*\))?\s*(?:\d{1,2}\s*:\s*\d{2})?)\s*까지/);
+          const sealEnd = parseKstDateTime(sealMatch ? sealMatch[1] : plain, true);
+          if (sealEnd) {
+            internalDocEnd = sealEnd;
+            internalDocLabel = /직인/.test(plain) ? '주관기관 직인·공문 요청 기한' : '산단·학부 사전 공문 제출 기한';
+          }
+        }
+        continue;
+      }
+
+      if (item.type === 'table') {
+        const rows = item.table.cells || [];
+        let tableHasSchedule = inScheduleSection;
+
+        for (let r = 0; r < rows.length; r++) {
+          const row = rows[r] || [];
+          const nonEmpty = row.map(c => stripTags(c?.text || '').trim()).filter(Boolean);
+          if (!nonEmpty.length) continue;
+
+          const rowJoinedCompact = compact(nonEmpty.join(' '));
+          // Detect in-table section banner row like <tr><td colspan="3">나. 신청기간</td></tr>
+          if (nonEmpty.length === 1 && /^(?:[가-하]\.)?(?:신청|접수|제출)(?:기간|기한|일정)/.test(rowJoinedCompact)) {
+            tableHasSchedule = true;
+            continue;
+          }
+          if (tableHasSchedule && nonEmpty.length === 1 && /^[다-하]\./.test(rowJoinedCompact) && !/(?:신청|접수|제출)(?:기간|기한)/.test(rowJoinedCompact)) {
+            tableHasSchedule = false;
+            continue;
+          }
+
+          if (r === 0 && tableHasSchedule && row[1]?.text) {
+            const hdr = normalizeTypeOrderInText(stripTags(row[1].text).replace(/\s+/g, ' ').trim());
+            if (hdr && !/^(?:내용|일정|세부내용|비고)$/.test(compact(hdr)) && hdr.length <= 28) {
+              label = hdr;
+            }
+          }
+
+          const keyRaw = stripTags(row[0]?.text || '').replace(/\s+/g, ' ').trim();
+          const key = compact(keyRaw);
+          const val = row.slice(1).map(c => c?.text || '').join(' ');
+          if (!key || !val) continue;
+
+          const explicitResearcherKey = /연구책임자.*(?:신청|접수|기간|기한)|연구자\s*(?:신청|접수)|예비연구계획서.*(?:신청|접수)/.test(key);
+          const explicitInstKey = /주관연구(?:개발)?기관.*(?:검토|승인)|주관기관.*(?:검토|승인)|검토\/?승인기간/.test(key);
+          const explicitInternalKey = /공문제출|서류.*제출기한|산단.*기한|직인.*기한/.test(key);
+
+          if (!tableHasSchedule && !explicitResearcherKey && !explicitInstKey && !explicitInternalKey) {
+            continue;
+          }
+
+          const range = parseDateRange(val);
+          if (!range) continue;
+
+          if (explicitResearcherKey || (tableHasSchedule && /연구책임자|연구자접수|예비연구계획서|제출기한|신청기간/.test(key))) {
+            researcherStart = range.start || researcherStart;
+            researcherEnd = range.end || researcherEnd;
+          } else if (explicitInstKey || (tableHasSchedule && /주관연구기관|주관기관|검토\/?승인/.test(key))) {
             institutionEnd = range.end || institutionEnd;
-          } else if (/공문제출|서류.*제출|산단.*기한/.test(key)) {
+          } else if (explicitInternalKey) {
             internalDocEnd = range.end || internalDocEnd;
-            internalDocLabel = stripTags(row[0]?.text || '서류·공문 제출기한').replace(/\s+/g, ' ').trim();
+            internalDocLabel = keyRaw || '서류·공문 제출기한';
           }
         }
       }
@@ -903,9 +973,28 @@
     return [entry];
   }
 
+  function shortenFamilyLabel(rawTitle) {
+    const cleaned = String(rawTitle || '')
+      .replace(/^\[[^\]]+\]\s*/, '')
+      .replace(/^20\d{2}\s*년(?:도)?\s*/, '')
+      .replace(/\s*(?:제?\d+차\s*)?(?:신규\s*과제|신규)?\s*(?:지원\s*)?(?:공모|신청|접수|추천)?\s*안내.*$/, '')
+      .replace(/\s*(?:지원\s*)?(?:신청|공모|접수)$/, '')
+      .trim();
+    if (!cleaned) return '기타 연구지원';
+    if (/대학원생.*자율연구/.test(cleaned)) return '대학원생 자율연구';
+    if (cleaned.length <= 16) return cleaned;
+    const words = cleaned.split(/\s+/);
+    let acc = '';
+    for (const w of words) {
+      if ((acc ? acc.length + 1 + w.length : w.length) > 16) break;
+      acc = acc ? `${acc} ${w}` : w;
+    }
+    return acc || cleaned.slice(0, 16);
+  }
+
   function inferNoticeMetadata(docHeader, items) {
     const fullTitle = normalizeTypeOrderInText(docHeader.title || '');
-    const yearMatch = fullTitle.match(/(20\d{2})\s*년도/) || (docHeader.leadOrder || '').match(/(20\d{2})\s*년도/);
+    const yearMatch = fullTitle.match(/(20\d{2})\s*년(?:도)?/) || (docHeader.leadOrder || '').match(/(20\d{2})\s*년(?:도)?/);
     const year = yearMatch ? Number(yearMatch[1]) : new Date().getFullYear();
 
     const roundMatch = fullTitle.match(/([1-9])\s*차\s*(?:신규\s*과제|신규|공모)?/) || (docHeader.leadOrder || '').match(/([1-9])\s*차/);
@@ -914,10 +1003,11 @@
 
     let program = '기초연구사업';
     if (fullTitle.includes('개인기초연구사업')) program = '개인기초연구사업';
-    else if (fullTitle.includes('집단연구사업')) program = '집단연구사업';
+    else if (fullTitle.includes('집단연구')) program = '기초연구사업(집단연구)';
     else if (fullTitle.includes('기초연구사업')) program = '기초연구사업';
+    else if (/대학원혁신|대학원생/.test(fullTitle + (docHeader.relatedDoc || ''))) program = 'BK21 대학원혁신사업';
     else {
-      const pm = fullTitle.match(/년도\s+([가-힣A-Za-z0-9·]+사업)/);
+      const pm = fullTitle.match(/년(?:도)?\s+([가-힣A-Za-z0-9·]+사업)/);
       if (pm) program = pm[1];
     }
 
@@ -943,14 +1033,17 @@
       family = '핵심연구';
       title = '핵심연구';
       types = /도약형/.test(fullTitle) ? ['유형 A~C', '도약형'] : ['유형 A~C'];
-    } else if (lastParen) {
+    } else if (lastParen && !/집단연구|개인연구/.test(lastParen)) {
       const normParen = normalizeTypeOrderInText(lastParen);
-      family = normParen.split(/[,·/]/)[0].trim().slice(0, 40);
+      family = normParen.split(/[,·/]/)[0].trim().slice(0, 24);
       title = normParen;
       types = normParen.split(',').map(s => s.trim()).filter(Boolean);
     } else {
-      title = fullTitle.replace(/^20\d{2}\s*년도\s*/, '').replace(/\s*공모\s*안내.*$/, '').trim() || '신규 연구과제 공모';
-      family = title.slice(0, 24);
+      title = fullTitle
+        .replace(/^20\d{2}\s*년(?:도)?\s*/, '')
+        .replace(/\s*(?:공모|신청)\s*안내.*$/, '')
+        .trim() || '신규 연구과제 공모';
+      family = shortenFamilyLabel(fullTitle);
       types = [family];
     }
 
@@ -1380,15 +1473,17 @@
           if (l.trim()) items.push({ type: 'text', text: l.trim() });
         });
       }
-      const cells = [];
-      for (const tr of m[0].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-        const row = [];
-        for (const td of tr[1].matchAll(/<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi)) {
-          row.push({ text: stripTags(td[1].replace(/<br\s*\/?>/gi, '\n')).trim(), rowSpan: 1, colSpan: 1 });
-        }
-        if (row.length) cells.push(row);
+      const { matrix } = htmlTableToMatrix(m[0]);
+      if (matrix.length) {
+        const cells = matrix.map(row =>
+          row.filter(slot => !slot.coveredLeft).map(slot => ({
+            text: stripTags(String(slot.text || '')).trim(),
+            rowSpan: 1,
+            colSpan: slot.cs || 1
+          }))
+        );
+        items.push({ type: 'table', table: { cells } });
       }
-      if (cells.length) items.push({ type: 'table', table: { cells } });
       last = tableRe.lastIndex;
     }
     if (last < gongmunText.length) {
@@ -1441,6 +1536,7 @@
     sanitizeInlineHtml,
     redactPersonalInfo,
     normalizeTypeOrderInText,
+    shortenFamilyLabel,
     extractGongmunFromKordoc,
     extractSchedulesFromText,
     extractRevisionFromGongmun,
@@ -1450,6 +1546,6 @@
     matchOfficialNrfEnglish
   };
 
+  root.GongmunEngine = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.GongmunEngine = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

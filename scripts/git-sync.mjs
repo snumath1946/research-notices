@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -33,7 +33,7 @@ async function git(cwd, args, extraEnv = {}) {
   const { stdout: out, stderr: err } = await execFileAsync('git', args, {
     cwd,
     env: baseGitEnv(extraEnv),
-    maxBuffer: 10 * 1024 * 1024
+    maxBuffer: 20 * 1024 * 1024
   });
   return { stdout: out.trim(), stderr: err.trim() };
 }
@@ -116,16 +116,99 @@ async function promptGithubCredentialsInteractive(defaultUser = 'snumath1946') {
   }
 }
 
+async function loadModelModules(rootDir) {
+  const gmPath = join(rootDir, 'dist/assets/gongmun-engine.js');
+  const modelPath = join(rootDir, 'dist/assets/model.js');
+  if (existsSync(gmPath)) await import(gmPath);
+  await import(modelPath);
+  return {
+    G: globalThis.GongmunEngine || null,
+    M: globalThis.ResearchNoticesModel
+  };
+}
+
+function hydrateNoticeRecord(notice, G) {
+  if (!notice || typeof notice !== 'object') return notice;
+  const clone = structuredClone(notice);
+  if ((!clone.schedules || !clone.schedules.length) && G && typeof G.extractSchedulesFromText === 'function') {
+    const extracted = G.extractSchedulesFromText(clone.bodyMarkdown || clone.bodyText || '', clone.title || '신규과제');
+    if (Array.isArray(extracted) && extracted.length) {
+      clone.schedules = extracted;
+    }
+  }
+  if (clone.family && clone.family.length >= 23 && G && typeof G.shortenFamilyLabel === 'function') {
+    clone.family = G.shortenFamilyLabel(clone.fullTitle || clone.title);
+  }
+  return clone;
+}
+
+export function mergeCatalogThreeWay(baseCatalog, localCatalog, remoteCatalog, G = null) {
+  const baseIds = new Set((baseCatalog?.notices || []).map(n => n.id));
+  const localMap = new Map((localCatalog?.notices || []).map(n => [n.id, n]));
+  const remoteMap = new Map((remoteCatalog?.notices || []).map(n => [n.id, n]));
+
+  const deletedIds = new Set();
+  for (const id of baseIds) {
+    if (!localMap.has(id) || !remoteMap.has(id)) {
+      deletedIds.add(id);
+    }
+  }
+
+  const orderedIds = [];
+  const seen = new Set();
+  for (const list of [localCatalog?.notices || [], remoteCatalog?.notices || []]) {
+    for (const item of list) {
+      if (!item?.id || deletedIds.has(item.id) || seen.has(item.id)) continue;
+      seen.add(item.id);
+      orderedIds.push(item.id);
+    }
+  }
+
+  const mergedNotices = orderedIds.map(id => {
+    const loc = localMap.get(id);
+    const rem = remoteMap.get(id);
+    if (loc && !rem) return hydrateNoticeRecord(loc, G);
+    if (rem && !loc) return hydrateNoticeRecord(rem, G);
+
+    const locTime = Date.parse(loc.updatedAt || '') || 0;
+    const remTime = Date.parse(rem.updatedAt || '') || 0;
+    const primary = remTime > locTime ? structuredClone(rem) : structuredClone(loc);
+    const secondary = remTime > locTime ? loc : rem;
+
+    if ((!primary.schedules || !primary.schedules.length) && secondary.schedules?.length) {
+      primary.schedules = structuredClone(secondary.schedules);
+    }
+    if ((!primary.revisions || !primary.revisions.length) && secondary.revisions?.length) {
+      primary.revisions = structuredClone(secondary.revisions);
+    }
+    if (loc.family && loc.family.length < (primary.family || '').length) {
+      primary.family = loc.family;
+    }
+    return hydrateNoticeRecord(primary, G);
+  });
+
+  return {
+    meta: {
+      ...(remoteCatalog?.meta || {}),
+      ...(localCatalog?.meta || {}),
+      updatedAt: new Date().toISOString()
+    },
+    notices: mergedNotices
+  };
+}
+
 async function syncCatalogAndReadSlug(rootDir) {
   const storageCatalog = join(rootDir, 'storage/catalog.json');
   const distNotices = join(rootDir, 'dist/data/notices.js');
   let slug = DEFAULT_REPO_SLUG;
 
   if (existsSync(storageCatalog)) {
-    await import(join(rootDir, 'dist/assets/model.js'));
-    const M = globalThis.ResearchNoticesModel;
+    const { G, M } = await loadModelModules(rootDir);
     const catalog = JSON.parse(await readFile(storageCatalog, 'utf8'));
     if (catalog?.meta?.repository) slug = catalog.meta.repository;
+    if (Array.isArray(catalog?.notices)) {
+      catalog.notices = catalog.notices.map(n => hydrateNoticeRecord(n, G));
+    }
     const nextScript = M.catalogScript(catalog);
     const currentScript = existsSync(distNotices) ? await readFile(distNotices, 'utf8') : '';
     if (currentScript !== nextScript) {
@@ -133,6 +216,51 @@ async function syncCatalogAndReadSlug(rootDir) {
     }
   }
   return slug;
+}
+
+async function mergeDivergedOriginBranch(rootDir, branch) {
+  const { G, M } = await loadModelModules(rootDir);
+  await git(rootDir, ['fetch', 'origin', branch]);
+
+  const parseSafe = text => {
+    try {
+      return text ? M.parseCatalogScript(text) : { meta: {}, notices: [] };
+    } catch {
+      return { meta: {}, notices: [] };
+    }
+  };
+
+  const baseSha = await git(rootDir, ['merge-base', 'HEAD', `origin/${branch}`]).then(r => r.stdout).catch(() => '');
+  const baseText = baseSha
+    ? await git(rootDir, ['show', `${baseSha}:dist/data/notices.js`]).then(r => r.stdout).catch(() => '')
+    : '';
+  const localText = await readFile(join(rootDir, 'dist/data/notices.js'), 'utf8').catch(() => '');
+  const remoteText = await git(rootDir, ['show', `origin/${branch}:dist/data/notices.js`]).then(r => r.stdout).catch(() => '');
+
+  const mergedCatalog = mergeCatalogThreeWay(
+    parseSafe(baseText),
+    parseSafe(localText),
+    parseSafe(remoteText),
+    G
+  );
+
+  try {
+    await git(rootDir, ['merge', '--no-commit', '--no-ff', '-X', 'ours', `origin/${branch}`]);
+  } catch {
+    // Even if unrelated tree conflict occurs, prefer ours for portal assets while preserving merged catalog
+    await git(rootDir, ['checkout', '--ours', '.']).catch(() => {});
+  }
+
+  await mkdir(join(rootDir, 'storage'), { recursive: true });
+  await writeFile(join(rootDir, 'storage/catalog.json'), JSON.stringify(mergedCatalog, null, 2) + '\n', 'utf8');
+  await writeFile(join(rootDir, 'dist/data/notices.js'), M.catalogScript(mergedCatalog), 'utf8');
+
+  await git(rootDir, ['add', '-A']);
+  const mergeHeadExists = existsSync(join(rootDir, '.git/MERGE_HEAD'));
+  const statusAfter = (await git(rootDir, ['status', '--porcelain'])).stdout;
+  if (mergeHeadExists || statusAfter) {
+    await git(rootDir, ['commit', '--no-edit', '-m', '원격 GitHub 공고 데이터 및 웹 포털 자동 병합']);
+  }
 }
 
 async function ensureGitAuthorConfigured(rootDir) {
@@ -225,7 +353,7 @@ export async function runGitSync({
     committed = true;
   }
 
-  const headSha = await git(rootDir, ['rev-parse', '--short', 'HEAD']).then(r => r.stdout).catch(() => '');
+  let headSha = await git(rootDir, ['rev-parse', '--short', 'HEAD']).then(r => r.stdout).catch(() => '');
   if (!headSha) {
     return {
       ok: true,
@@ -276,9 +404,16 @@ export async function runGitSync({
         await git(rootDir, ['push', '-u', 'origin', branch]);
       } catch {
         await git(rootDir, ['rebase', '--abort']).catch(() => {});
-        throw new Error(
-          '원격 GitHub 저장소에 다른 이력이 있어 자동 병합이 중단되었습니다. 기존 저장소를 새 웹사이트로 처음 교체할 때는 [기존 원격 이력 덮어쓰기(최초 교체 시)]를 켜거나 `npm run push:force`를 1회 실행해 주세요.'
-        );
+        try {
+          await mergeDivergedOriginBranch(rootDir, branch);
+          headSha = await git(rootDir, ['rev-parse', '--short', 'HEAD']).then(r => r.stdout).catch(() => headSha);
+          await git(rootDir, ['push', '-u', 'origin', branch]);
+        } catch (mergePushErr) {
+          await git(rootDir, ['merge', '--abort']).catch(() => {});
+          throw new Error(
+            `원격 GitHub 저장소 자동 병합 후 푸시 중 오류가 발생했습니다: ${(mergePushErr?.stderr || mergePushErr?.message || '').trim()}`
+          );
+        }
       }
     } else if (isAuthErrorText(errText)) {
       if (interactive && stdin.isTTY) {

@@ -1,26 +1,49 @@
 /*
  * gongmun.css — 한국 대학·연구기관 시행 공문서(공문 원형) 전용 조판 스타일시트
- * 「행정업무의 운영 및 혁신에 관한 규정 시행규칙」 제2조 항목 위계 및 한컴/전자결재 표 괘선 재현
+ * 「행정업무의 운영 및 혁신에 관한 규정 시행규칙」 제2조 항목 위계 및 한컴/전자결재 표 괘선 재현 (라이트/다크 모드 지원)
  */
 
 .gongmun-paper {
+  --gm-bg: #ffffff;
+  --gm-border-outer: #cbd5e1;
   --gm-ink: #111827;
+  --gm-title: #0f172a;
   --gm-sub: #334155;
   --gm-border-strong: #1e293b;
   --gm-border-cell: #94a3b8;
+  --gm-border-edge: #cbd5e1;
   --gm-th-bg: #f1f5f9;
+  --gm-center-bg: #fafbfc;
   --gm-accent: #0f2b5b;
+  --gm-link: #0f4c81;
   --gm-underline-bg: rgba(254, 243, 199, 0.55);
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  border-radius: 10px;
-  box-shadow: 0 4px 20px rgba(15, 43, 91, 0.05);
-  padding: 40px 44px 48px;
+  background: var(--gm-bg);
+  border: 1px solid var(--gm-border-outer);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px -10px rgba(15, 43, 91, 0.08);
+  padding: 42px 46px 50px;
   color: var(--gm-ink);
   font-size: 1rem;
   line-height: 1.82;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+html[data-theme="dark"] .gongmun-paper {
+  --gm-bg: #111a2e;
+  --gm-border-outer: #233554;
+  --gm-ink: #e2e8f0;
+  --gm-title: #f8fafc;
+  --gm-sub: #cbd5e1;
+  --gm-border-strong: #94a3b8;
+  --gm-border-cell: #334155;
+  --gm-border-edge: #233554;
+  --gm-th-bg: #17253e;
+  --gm-center-bg: #142037;
+  --gm-accent: #93c5fd;
+  --gm-link: #7dd3fc;
+  --gm-underline-bg: rgba(251, 191, 36, 0.18);
+  box-shadow: 0 18px 40px -12px rgba(2, 6, 23, 0.65);
 }
 
 .gongmun-paper[data-font="serif"] {
@@ -51,7 +74,7 @@
   color: var(--gm-accent);
   margin-bottom: 18px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--gm-border-edge);
 }
 
 .gongmun-dochead-grid {
@@ -77,7 +100,7 @@
 .gongmun-dochead-title {
   font-weight: 700;
   font-size: 1.08rem;
-  color: #0f172a;
+  color: var(--gm-title);
 }
 
 /* 본문 항목 위계 (법정 공문서 들여쓰기 및 내어쓰기) */
@@ -91,7 +114,7 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   text-decoration-thickness: 1.5px;
-  text-decoration-color: #0f2b5b;
+  text-decoration-color: var(--gm-accent);
   background: var(--gm-underline-bg);
   padding: 0 2px;
   border-radius: 2px;
@@ -99,16 +122,16 @@
 }
 
 .gongmun-content del {
-  color: #991b1b;
-  background: #fee2e2;
+  color: #dc2626;
+  background: rgba(239, 68, 68, 0.14);
   text-decoration: line-through;
   padding: 0 4px;
   border-radius: 3px;
 }
 
 .gongmun-content ins {
-  color: #0f2b5b;
-  background: #dbeafe;
+  color: var(--gm-accent);
+  background: rgba(59, 130, 246, 0.16);
   text-decoration: none;
   font-weight: 700;
   padding: 0 4px;
@@ -116,7 +139,7 @@
 }
 
 .gongmun-content a {
-  color: #0f4c81;
+  color: var(--gm-link);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -152,7 +175,7 @@
   padding-left: 0.35em;
   font-weight: 700;
   font-size: 1.05em;
-  color: #0f172a;
+  color: var(--gm-title);
 }
 .gm-ga .gm-marker {
   width: 1.75em;
@@ -202,10 +225,10 @@
   width: 1.15em;
 }
 
-/* ※ 당구장 참고·유의사항 (앞 항목 깊이에 맞춘 내어쓰기) */
+/* ※ 당구장 참고·유의사항 */
 .gm-note {
   margin-top: 3px;
-  color: #1e293b;
+  color: var(--gm-sub);
   font-size: 0.96em;
 }
 .gm-note[data-depth="1"] { padding-left: 1.1em; }
@@ -214,7 +237,7 @@
 .gm-note .gm-marker {
   width: 1.45em;
   font-weight: 700;
-  color: #0f2b5b;
+  color: var(--gm-accent);
 }
 
 .gm-para {
@@ -224,7 +247,7 @@
 .gm-para[data-depth="2"] { padding-left: 2.8em; }
 .gm-para[data-depth="3"] { padding-left: 3.6em; }
 
-/* 공문서 표 (한컴/전자결재 표준 상하 굵은 괘선 + 병합 셀 중앙 정렬) */
+/* 공문서 표 */
 .gm-table-wrap {
   margin: 10px 0 12px;
   overflow-x: auto;
@@ -238,7 +261,7 @@
   border-bottom: 1.5px solid var(--gm-border-strong);
   font-size: 0.935em;
   line-height: 1.65;
-  background: #ffffff;
+  background: var(--gm-bg);
 }
 
 .gm-table th,
@@ -250,29 +273,28 @@
 
 .gm-table th:first-child,
 .gm-table td:first-child {
-  border-left: 1px solid #cbd5e1;
+  border-left: 1px solid var(--gm-border-edge);
 }
 .gm-table th:last-child,
 .gm-table td:last-child {
-  border-right: 1px solid #cbd5e1;
+  border-right: 1px solid var(--gm-border-edge);
 }
 
 .gm-table th {
   background: var(--gm-th-bg);
   font-weight: 700;
   text-align: center;
-  color: #0f172a;
+  color: var(--gm-title);
   white-space: nowrap;
 }
 
 .gm-table td[data-align="center"] {
   text-align: center;
   font-weight: 600;
-  background: #fafbfc;
+  background: var(--gm-center-bg);
   white-space: pre-line;
 }
 
-/* 표 셀 내부 기호(▪, ※, ①) 내어쓰기 정렬 */
 .gm-cell-line {
   display: inline;
 }
@@ -284,17 +306,17 @@
   text-indent: -1.25em;
 }
 .gm-cell-note {
-  color: #334155;
+  color: var(--gm-sub);
   font-size: 0.95em;
 }
 
-/* 공문 말미 붙임 블록 (붙임  1. ...  2. ... 끝.) */
+/* 공문 말미 붙임 블록 */
 .gm-attach {
   display: grid;
   grid-template-columns: 3.4em minmax(0, 1fr);
   margin-top: 22px;
   padding-top: 14px;
-  border-top: 1px dashed #cbd5e1;
+  border-top: 1px dashed var(--gm-border-edge);
   font-size: 0.96em;
 }
 
@@ -315,7 +337,7 @@
 }
 
 .gm-empty {
-  color: #64748b;
+  color: var(--gm-sub);
   text-align: center;
   padding: 32px 16px;
 }
@@ -332,6 +354,8 @@
 
 @media print {
   .gongmun-paper {
+    background: #fff !important;
+    color: #000 !important;
     border: none;
     box-shadow: none;
     padding: 0;

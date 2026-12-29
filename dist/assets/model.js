@@ -1,5 +1,5 @@
 /*
- * ResearchNoticesModel — 공고 상태 판정, D-Day 계산, 통합 검색·필터링, KST 포맷, ICS 캘린더 생성, 메일 작성
+ * ResearchNoticesModel — 공고 상태 판정, 일정 자동 보강, D-Day 계산, 통합 검색·필터링, KST 포맷, ICS 캘린더 생성, 메일 작성
  */
 (function (root) {
   'use strict';
@@ -17,28 +17,55 @@
     return String(value || '').normalize('NFKC').toLowerCase().replace(/<[^>]+>/g, ' ').replace(/\s+/g, '');
   }
 
+  function ensureNoticeSchedules(notice) {
+    if (!notice || typeof notice !== 'object') return [];
+    if (Array.isArray(notice.schedules) && notice.schedules.length > 0) {
+      return notice.schedules;
+    }
+    const body = notice.bodyMarkdown || notice.bodyText || '';
+    if (body && root.GongmunEngine && typeof root.GongmunEngine.extractSchedulesFromText === 'function') {
+      const extracted = root.GongmunEngine.extractSchedulesFromText(body, notice.title || '신규과제');
+      if (Array.isArray(extracted) && extracted.length > 0) {
+        notice.schedules = extracted;
+        return extracted;
+      }
+    }
+    return notice.schedules || [];
+  }
+
   function scheduleState(schedule, now = new Date()) {
-    if (!schedule || !ISO_RE.test(schedule.researcherStart || '') || !ISO_RE.test(schedule.researcherEnd || '')) {
+    if (!schedule || !ISO_RE.test(schedule.researcherEnd || '')) {
       return STATES.unverified;
     }
-    const start = Date.parse(schedule.researcherStart);
     const end = Date.parse(schedule.researcherEnd);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) return STATES.unverified;
-    if (+now < start) return STATES.upcoming;
+    if (!Number.isFinite(end)) return STATES.unverified;
+
+    const hasStart = ISO_RE.test(schedule.researcherStart || '');
+    if (hasStart) {
+      const start = Date.parse(schedule.researcherStart);
+      if (!Number.isFinite(start) || start > end) return STATES.unverified;
+      if (+now < start) return STATES.upcoming;
+    }
     return +now <= end ? STATES.open : STATES.closed;
   }
 
   function getStatus(notice, now = new Date()) {
-    if (!notice?.schedules?.length || !Number.isFinite(+now)) return STATES.unverified;
-    const keys = notice.schedules.map(s => scheduleState(s, now).key);
+    const schedules = ensureNoticeSchedules(notice);
+    if (!schedules.length || !Number.isFinite(+now)) return STATES.unverified;
+    const keys = schedules.map(s => scheduleState(s, now).key);
     if (keys.includes('open')) return STATES.open;
     if (keys.includes('upcoming')) return STATES.upcoming;
     if (keys.includes('unverified')) return STATES.unverified;
     return STATES.closed;
   }
 
+  function isNoticeActive(notice, now = new Date()) {
+    return getStatus(notice, now).key !== 'closed';
+  }
+
   function getPrimarySchedule(notice) {
-    return notice?.schedules?.[0] || null;
+    const schedules = ensureNoticeSchedules(notice);
+    return schedules[0] || null;
   }
 
   function getDdayBadge(isoString, now = new Date()) {
@@ -58,18 +85,27 @@
 
   function filterNotices(notices, options = {}, now = new Date()) {
     const terms = String(options.query || '').trim().split(/\s+/).filter(Boolean).map(normalize);
+    const statusFilter = options.status || 'all';
+
     return (notices || [])
       .filter(n => {
-        if (options.year && options.year !== 'all' && String(n.year) !== String(options.year)) return false;
-        if (options.family && options.family !== 'all' && n.family !== options.family) return false;
-        if (options.status && options.status !== 'all') {
-          if (options.status === 'internal-doc') {
+        ensureNoticeSchedules(n);
+        const stKey = getStatus(n, now).key;
+
+        if (statusFilter === 'active') {
+          if (stKey === 'closed') return false;
+        } else if (statusFilter && statusFilter !== 'all') {
+          if (statusFilter === 'internal-doc') {
             const hasInternal = (n.schedules || []).some(s => s.internalDocEnd && Date.parse(s.internalDocEnd) >= +now);
-            if (!hasInternal) return false;
-          } else if (getStatus(n, now).key !== options.status) {
+            if (!hasInternal || stKey === 'closed') return false;
+          } else if (stKey !== statusFilter) {
             return false;
           }
         }
+
+        if (options.year && options.year !== 'all' && String(n.year) !== String(options.year)) return false;
+        if (options.family && options.family !== 'all' && n.family !== options.family) return false;
+
         if (!terms.length) return true;
         const revisionText = (n.revisions || []).map(r => [
           r.title, r.summary, r.execNumber, r.revisionGongmunBody,
@@ -85,6 +121,10 @@
         return terms.every(t => haystack.includes(t));
       })
       .sort((a, b) => {
+        const aSt = getStatus(a, now).key;
+        const bSt = getStatus(b, now).key;
+        const rank = k => (k === 'open' ? 0 : k === 'upcoming' ? 1 : k === 'unverified' ? 2 : 3);
+        if (rank(aSt) !== rank(bSt)) return rank(aSt) - rank(bSt);
         if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
         return (b.year - a.year) || ((a.order || 999) - (b.order || 999)) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
       });
@@ -238,8 +278,10 @@
 
   const api = {
     STATES,
+    ensureNoticeSchedules,
     scheduleState,
     getStatus,
+    isNoticeActive,
     getPrimarySchedule,
     getDdayBadge,
     filterNotices,
@@ -255,6 +297,6 @@
     parseCatalogScript
   };
 
+  root.ResearchNoticesModel = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.ResearchNoticesModel = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

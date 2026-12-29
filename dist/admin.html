@@ -1,35 +1,43 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex,nofollow">
   <title>공모 공문 등록·관리 | 서울대학교 수리과학부</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/styles.css?v=2.6">
-  <link rel="stylesheet" href="assets/gongmun.css?v=2.6">
-  <link rel="stylesheet" href="assets/admin.css?v=2.6">
-  <script defer src="data/admin-lock.js?v=2.6"></script>
-  <script defer src="data/notices.js?v=2.6"></script>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('snu_portal_theme');
+        if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/styles.css?v=2.7">
+  <link rel="stylesheet" href="assets/gongmun.css?v=2.7">
+  <link rel="stylesheet" href="assets/admin.css?v=2.7">
+  <script defer src="data/admin-lock.js?v=2.7"></script>
+  <script defer src="data/notices.js?v=2.7"></script>
   <script defer src="vendor/jszip/jszip.min.js"></script>
-  <script defer src="assets/gongmun-engine.js?v=2.6"></script>
-  <script defer src="assets/model.js?v=2.6"></script>
-  <script defer src="assets/draft-store.js?v=2.6"></script>
-  <script defer src="assets/github-store.js?v=2.6"></script>
-  <script type="module" src="assets/admin.mjs?v=2.6"></script>
+  <script defer src="assets/gongmun-engine.js?v=2.7"></script>
+  <script defer src="assets/model.js?v=2.7"></script>
+  <script defer src="assets/draft-store.js?v=2.7"></script>
+  <script defer src="assets/github-store.js?v=2.7"></script>
+  <script type="module" src="assets/admin.mjs?v=2.7"></script>
 </head>
 <body>
   <a class="skip-link" href="#studio">본문 바로가기</a>
   <div class="utility">
     <div class="container utility-inner">
-      <span>서울대학교 수리과학부 · 연구과제 공모 관리 스튜디오</span>
+      <span class="utility-org truncate-1">서울대학교 수리과학부 · 연구과제 공모 관리 스튜디오</span>
       <div class="utility-actions">
         <nav class="page-mode-switch" aria-label="페이지 구분 전환">
           <a href="index.html">공고 페이지</a>
           <a href="admin.html" aria-current="page">관리 페이지</a>
         </nav>
-        <span id="header-mode-text">웹 내장 kordoc 4.25.2 엔진 준비 중…</span>
+        <span class="utility-badge" id="header-mode-text">웹 내장 kordoc 4.25.2 엔진 준비 중…</span>
       </div>
     </div>
   </div>
