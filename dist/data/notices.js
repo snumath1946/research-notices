@@ -9,7 +9,8 @@ const data = /* CATALOG_JSON_START */
     "repository": "snumath1946/research-notices",
     "reviewedAt": "2026-11-21",
     "draft": false,
-    "schemaVersion": 3
+    "schemaVersion": 3,
+    "updatedAt": "2026-12-29T06:12:17.855Z"
   },
   "notices": [
     {
