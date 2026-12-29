@@ -15,9 +15,10 @@ const defaultRootDir = resolve(__dirname, '..');
 const DEFAULT_REPO_SLUG = 'snumath1946/research-notices';
 const DEFAULT_BRANCH = 'main';
 
-function buildGithubRemote(slug) {
+function buildGithubRemote(slug, owner = '') {
   const clean = String(slug || DEFAULT_REPO_SLUG).replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
-  return ['https:', '', 'github.com', `${clean}.git`].join('/');
+  const userPrefix = owner ? `${owner}@` : '';
+  return `https://${userPrefix}github.com/${clean}.git`;
 }
 
 function baseGitEnv(extraEnv = {}) {
@@ -38,35 +39,75 @@ async function git(cwd, args, extraEnv = {}) {
   return { stdout: out.trim(), stderr: err.trim() };
 }
 
-function runGitCredentialAction(cwd, action, payloadText) {
-  return new Promise((resolveDone, rejectDone) => {
-    const child = spawn('git', ['credential', action], {
+/**
+ * If GitHub CLI (`gh`) has `targetUser` (e.g. `snumath1946`) logged in, retrieve its token directly
+ * even when `gh`'s global active account is switched to another user (such as `songh2`).
+ */
+async function tryGetGhTokenForUser(cwd, targetUser) {
+  if (!targetUser) return null;
+  try {
+    const { stdout: tokenOut } = await execFileAsync(
+      'gh',
+      ['auth', 'token', '--hostname', 'github.com', '--user', targetUser],
+      { cwd, env: baseGitEnv() }
+    );
+    const tok = String(tokenOut || '').trim();
+    return tok || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Try reading a stored token for `targetUser` directly from macOS `osxkeychain`
+ * even if `~/.gitconfig` cleared `credential.https://github.com.helper`.
+ */
+function tryGetOsxKeychainToken(cwd, targetUser) {
+  return new Promise(resolveToken => {
+    const child = spawn('git', ['credential-osxkeychain', 'get'], {
       cwd,
       env: baseGitEnv(),
-      stdio: ['pipe', 'ignore', 'pipe']
+      stdio: ['pipe', 'pipe', 'ignore']
     });
-    let errBuf = '';
-    child.stderr.on('data', d => { errBuf += d.toString('utf8'); });
-    child.on('error', rejectDone);
+    let outBuf = '';
+    child.stdout.on('data', d => { outBuf += d.toString('utf8'); });
+    child.on('error', () => resolveToken(null));
     child.on('close', code => {
-      if (code === 0) resolveDone();
-      else rejectDone(new Error(errBuf.trim() || `git credential ${action} exited with ${code}`));
+      if (code !== 0) return resolveToken(null);
+      const userMatch = outBuf.match(/^username=(.+)$/m);
+      const passMatch = outBuf.match(/^password=(.+)$/m);
+      if (passMatch && (!userMatch || userMatch[1].trim() === targetUser)) {
+        resolveToken(passMatch[1].trim());
+      } else {
+        resolveToken(null);
+      }
     });
-    child.stdin.write(payloadText);
+    child.stdin.write(`protocol=https\nhost=github.com\nusername=${targetUser}\n\n`);
     child.stdin.end();
   });
 }
 
-async function saveCredentialsToMacKeychain(cwd, username, token) {
-  await runGitCredentialAction(cwd, 'reject', 'protocol=https\nhost=github.com\n\n').catch(() => {});
-  await runGitCredentialAction(
-    cwd,
-    'approve',
-    `protocol=https\nhost=github.com\nusername=${username}\npassword=${token}\n\n`
-  );
+function runGitCredentialKeychainStore(cwd, username, token, repoPath = '') {
+  return new Promise(resolveDone => {
+    const child = spawn('git', ['credential-osxkeychain', 'store'], {
+      cwd,
+      env: baseGitEnv(),
+      stdio: ['pipe', 'ignore', 'ignore']
+    });
+    child.on('error', () => resolveDone());
+    child.on('close', () => resolveDone());
+    const pathLine = repoPath ? `path=${repoPath}\n` : '';
+    child.stdin.write(`protocol=https\nhost=github.com\n${pathLine}username=${username}\npassword=${token}\n\n`);
+    child.stdin.end();
+  });
 }
 
-async function pushWithExplicitCredentials(cwd, pushArgs, username, token) {
+async function saveCredentialsToMacKeychain(cwd, username, token, repoSlug = DEFAULT_REPO_SLUG) {
+  await runGitCredentialKeychainStore(cwd, username, token, '');
+  await runGitCredentialKeychainStore(cwd, username, token, `${repoSlug}.git`);
+}
+
+async function withAskPassEnv(username, token, fn) {
   const askpassDir = await mkdtemp(join(tmpdir(), 'snu-askpass-'));
   const askpassScript = join(askpassDir, 'askpass.sh');
   const scriptBody = [
@@ -81,28 +122,39 @@ async function pushWithExplicitCredentials(cwd, pushArgs, username, token) {
   await writeFile(askpassScript, scriptBody, 'utf8');
   await chmod(askpassScript, 0o700);
 
+  const credentialResetArgs = [
+    '-c', 'credential.helper=',
+    '-c', 'credential.https://github.com.helper='
+  ];
+  const env = {
+    GIT_ASKPASS: askpassScript,
+    SSH_ASKPASS: askpassScript,
+    DISPLAY: '1',
+    SNU_GIT_USER: username,
+    SNU_GIT_TOKEN: token
+  };
+
   try {
-    await git(
-      cwd,
-      ['-c', 'credential.helper=', ...pushArgs],
-      {
-        GIT_ASKPASS: askpassScript,
-        SSH_ASKPASS: askpassScript,
-        DISPLAY: '1',
-        SNU_GIT_USER: username,
-        SNU_GIT_TOKEN: token
-      }
-    );
+    return await fn(credentialResetArgs, env);
   } finally {
     await rm(askpassDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+async function gitWithOptionalAuth(cwd, args, auth = null) {
+  if (auth?.username && auth?.token) {
+    return withAskPassEnv(auth.username, auth.token, (resetArgs, env) =>
+      git(cwd, [...resetArgs, ...args], env)
+    );
+  }
+  return git(cwd, args);
 }
 
 async function promptGithubCredentialsInteractive(defaultUser = 'snumath1946') {
   const rl = createInterface({ input: stdin, output: stdout });
   try {
     console.log('\n============================================================');
-    console.log(' GitHub 첫 배포 인증 등록 (1회만 입력하면 Mac 키체인에 저장됩니다)');
+    console.log(` GitHub 계정(${defaultUser}) 토큰 인증 (1회 입력 시 Mac 키체인에 영구 저장)`);
     console.log('============================================================');
     const userAns = (await rl.question(`1) GitHub 아이디 입력 [그냥 엔터 누르면 ${defaultUser}]: `)).trim();
     const username = userAns || defaultUser;
@@ -218,9 +270,9 @@ async function syncCatalogAndReadSlug(rootDir) {
   return slug;
 }
 
-async function mergeDivergedOriginBranch(rootDir, branch) {
+async function mergeDivergedOriginBranch(rootDir, branch, auth = null) {
   const { G, M } = await loadModelModules(rootDir);
-  await git(rootDir, ['fetch', 'origin', branch]);
+  await gitWithOptionalAuth(rootDir, ['fetch', 'origin', branch], auth);
 
   const parseSafe = text => {
     try {
@@ -247,7 +299,6 @@ async function mergeDivergedOriginBranch(rootDir, branch) {
   try {
     await git(rootDir, ['merge', '--no-commit', '--no-ff', '-X', 'ours', `origin/${branch}`]);
   } catch {
-    // Even if unrelated tree conflict occurs, prefer ours for portal assets while preserving merged catalog
     await git(rootDir, ['checkout', '--ours', '.']).catch(() => {});
   }
 
@@ -260,6 +311,27 @@ async function mergeDivergedOriginBranch(rootDir, branch) {
   const statusAfter = (await git(rootDir, ['status', '--porcelain'])).stdout;
   if (mergeHeadExists || statusAfter) {
     await git(rootDir, ['commit', '--no-edit', '-m', '원격 GitHub 공고 데이터 및 웹 포털 자동 병합']);
+  }
+}
+
+async function pushWithAutoMerge(rootDir, pushArgs, branch, forcePush, auth = null) {
+  try {
+    await gitWithOptionalAuth(rootDir, pushArgs, auth);
+  } catch (pushErr) {
+    const errText = `${pushErr?.stderr || ''} ${pushErr?.message || ''}`;
+    if (!forcePush && /fetch first|non-fast-forward|rejected/i.test(errText)) {
+      try {
+        await gitWithOptionalAuth(rootDir, ['pull', '--rebase', 'origin', branch], auth);
+        await gitWithOptionalAuth(rootDir, ['push', '-u', 'origin', branch], auth);
+        return;
+      } catch {
+        await git(rootDir, ['rebase', '--abort']).catch(() => {});
+        await mergeDivergedOriginBranch(rootDir, branch, auth);
+        await gitWithOptionalAuth(rootDir, ['push', '-u', 'origin', branch], auth);
+        return;
+      }
+    }
+    throw pushErr;
   }
 }
 
@@ -298,7 +370,7 @@ function buildAutoCommitMessage(statusLines) {
 }
 
 function isAuthErrorText(errText) {
-  return /Authentication failed|could not read Username|could not read Password|Permission denied|terminal prompts disabled|403|401/i.test(errText);
+  return /Authentication failed|could not read Username|could not read Password|Permission denied|denied to |terminal prompts disabled|403|401/i.test(errText);
 }
 
 function isWorkflowScopeErrorText(errText) {
@@ -316,7 +388,7 @@ export async function runGitSync({
 } = {}) {
   const repoSlug = await syncCatalogAndReadSlug(rootDir);
   const defaultOwner = repoSlug.split('/')[0] || 'snumath1946';
-  const targetRemote = remoteUrl || buildGithubRemote(repoSlug);
+  const targetRemote = remoteUrl || buildGithubRemote(repoSlug, defaultOwner);
 
   let initialized = false;
   if (!existsSync(join(rootDir, '.git'))) {
@@ -389,8 +461,21 @@ export async function runGitSync({
   const pushArgs = ['push', '-u', 'origin', branch];
   if (forcePush) pushArgs.push('--force');
 
+  // Auto-resolve snumath1946 token from `gh` CLI or `osxkeychain` directly, bypassing `~/.gitconfig` account collisions (e.g. `songh2`)
+  let resolvedAuth = null;
+  const ghToken = await tryGetGhTokenForUser(rootDir, defaultOwner);
+  if (ghToken) {
+    resolvedAuth = { username: defaultOwner, token: ghToken };
+  } else {
+    const keychainToken = await tryGetOsxKeychainToken(rootDir, defaultOwner);
+    if (keychainToken) {
+      resolvedAuth = { username: defaultOwner, token: keychainToken };
+    }
+  }
+
   try {
-    await git(rootDir, pushArgs);
+    await pushWithAutoMerge(rootDir, pushArgs, branch, forcePush, resolvedAuth);
+    headSha = await git(rootDir, ['rev-parse', '--short', 'HEAD']).then(r => r.stdout).catch(() => headSha);
   } catch (pushErr) {
     const errText = `${pushErr?.stderr || ''} ${pushErr?.message || ''}`;
     if (isWorkflowScopeErrorText(errText)) {
@@ -398,42 +483,26 @@ export async function runGitSync({
         '토큰에 `Workflows` 권한 추가가 필요합니다. GitHub 토큰 설정에서 `Workflows` 권한을 `Read and write`(Classic 토큰은 `workflow` 체크)로 저장한 뒤 다시 실행해 주세요.'
       );
     }
-    if (!forcePush && /fetch first|non-fast-forward|rejected/i.test(errText)) {
-      try {
-        await git(rootDir, ['pull', '--rebase', 'origin', branch]);
-        await git(rootDir, ['push', '-u', 'origin', branch]);
-      } catch {
-        await git(rootDir, ['rebase', '--abort']).catch(() => {});
-        try {
-          await mergeDivergedOriginBranch(rootDir, branch);
-          headSha = await git(rootDir, ['rev-parse', '--short', 'HEAD']).then(r => r.stdout).catch(() => headSha);
-          await git(rootDir, ['push', '-u', 'origin', branch]);
-        } catch (mergePushErr) {
-          await git(rootDir, ['merge', '--abort']).catch(() => {});
-          throw new Error(
-            `원격 GitHub 저장소 자동 병합 후 푸시 중 오류가 발생했습니다: ${(mergePushErr?.stderr || mergePushErr?.message || '').trim()}`
-          );
-        }
-      }
-    } else if (isAuthErrorText(errText)) {
+    if (isAuthErrorText(errText)) {
       if (interactive && stdin.isTTY) {
         const { username, token } = await promptGithubCredentialsInteractive(defaultOwner);
-        console.log('\nGitHub 원격 저장소로 푸시하고 키체인에 인증 정보를 등록하는 중입니다...');
+        console.log('\nGitHub 원격 저장소와 자동 병합 후 푸시하고 Mac 키체인에 인증 정보를 저장하는 중입니다...');
         try {
-          await pushWithExplicitCredentials(rootDir, pushArgs, username, token);
-          await saveCredentialsToMacKeychain(rootDir, username, token).catch(() => {});
-          console.log('[키체인 등록 완료] 이제 다음번부터는 토큰 입력 없이 자동 푸시됩니다.');
+          await pushWithAutoMerge(rootDir, pushArgs, branch, forcePush, { username, token });
+          await saveCredentialsToMacKeychain(rootDir, username, token, repoSlug).catch(() => {});
+          headSha = await git(rootDir, ['rev-parse', '--short', 'HEAD']).then(r => r.stdout).catch(() => headSha);
+          console.log('[키체인 등록 완료] 이제 다른 GitHub 계정(gh CLI)이 활성화되어 있어도 항상 snumath1946 토큰으로 자동 배포됩니다.');
         } catch (retryErr) {
           const retryText = `${retryErr?.stderr || ''} ${retryErr?.message || ''}`;
           if (isWorkflowScopeErrorText(retryText)) {
-            await saveCredentialsToMacKeychain(rootDir, username, token).catch(() => {});
+            await saveCredentialsToMacKeychain(rootDir, username, token, repoSlug).catch(() => {});
             throw new Error(
-              '로그인 인증은 통과했고 Mac 키체인에도 토큰을 저장했습니다! 단, GitHub 자동 배포 설정 파일(`.github/workflows/pages.yml`)을 올리려면 방금 만든 토큰 페이지에서 `Edit permissions`를 눌러 `Workflows` 항목도 `Read and write`로 켜고 `Save`를 누른 뒤 `npm run push:force`만 다시 실행해 주세요.'
+              '로그인 인증은 통과했고 Mac 키체인에도 토큰을 저장했습니다! 단, 워크플로 파일 업데이트 시에는 토큰 설정에서 `Workflows` 항목도 `Read and write`로 켜 주세요.'
             );
           }
           if (/403|Permission to .* denied|Write access to repository not granted/i.test(retryText)) {
             throw new Error(
-              '입력하신 토큰에 저장소 쓰기 권한이 없습니다. GitHub에서 Fine-grained Token 발급 시 Repository access에 `snumath1946/research-notices`를 선택하고 Permissions의 `Contents`와 `Workflows`를 `Read and write`로 설정했는지 확인해 주세요.'
+              `입력하신 계정/토큰에 \`${repoSlug}\` 쓰기 권한이 없습니다. \`${defaultOwner}\` 계정에서 발급한 Fine-grained Token(\`Contents: Read and write\`)을 붙여넣어 주세요.`
             );
           }
           if (/401|Invalid username or token|Authentication failed|Bad credentials/i.test(retryText)) {
@@ -445,7 +514,7 @@ export async function runGitSync({
         }
       } else {
         throw new Error(
-          'GitHub 최초 1회 토큰 등록이 필요합니다. 터미널에서 `npm run push:force` (또는 `GitHub-자동배포.command` 더블클릭)를 실행해 토큰을 1회 입력해 주세요.'
+          `GitHub 계정 충돌 또는 인증 필요: 현재 Mac 전역 Git 설정(\`~/.gitconfig\`)의 \`gh\` 활성 계정이 \`${defaultOwner}\`이 아닐 수 있습니다. \`GitHub-자동배포.command\`를 더블클릭하여 \`${defaultOwner}\` 토큰을 1회 입력해 주세요.`
         );
       }
     } else {
@@ -465,7 +534,7 @@ export async function runGitSync({
     changedCount: statusLines.length,
     summary: committed
       ? `GitHub 푸시 완료 (${headSha}) · "${commitMessage}" — 약 1분 내 GitHub Pages에 자동 반영됩니다.`
-      : `로컬 변경분 없음 · 최신 커밋(${headSha})이 GitHub(${branch})와 동기화되었습니다.`
+      : `최신 커밋(${headSha})이 GitHub(${branch})에 푸시·동기화되었습니다. 약 1분 내 GitHub Pages에 반영됩니다.`
   };
 }
 
