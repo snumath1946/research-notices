@@ -17,8 +17,21 @@
     return String(value || '').normalize('NFKC').toLowerCase().replace(/<[^>]+>/g, ' ').replace(/\s+/g, '');
   }
 
+  function normalizeNoticeYear(notice) {
+    if (!notice || typeof notice !== 'object') return;
+    const titleStr = String(notice.fullTitle || notice.title || '').replace(/^\[[^\]]+\]\s*/, '').trim();
+    const m = titleStr.match(/^(20\d{2})\s*년(?:도)?(?:\s|$|[가-힣A-Za-z(])/);
+    if (m) {
+      const parsedYear = Number(m[1]);
+      if (Number.isFinite(parsedYear) && parsedYear >= 2020 && parsedYear <= 2100) {
+        notice.year = parsedYear;
+      }
+    }
+  }
+
   function ensureNoticeSchedules(notice) {
     if (!notice || typeof notice !== 'object') return [];
+    normalizeNoticeYear(notice);
     if (Array.isArray(notice.schedules) && notice.schedules.length > 0) {
       return notice.schedules;
     }
@@ -131,6 +144,7 @@
   }
 
   function getYears(notices) {
+    (notices || []).forEach(normalizeNoticeYear);
     return [...new Set((notices || []).map(n => Number(n.year)).filter(Boolean))].sort((a, b) => b - a);
   }
 

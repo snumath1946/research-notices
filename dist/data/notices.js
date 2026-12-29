@@ -73,7 +73,7 @@ const data = /* CATALOG_JSON_START */
     },
     {
       "id": "2027-notice-cqx9l9",
-      "year": 2026,
+      "year": 2027,
       "order": 6,
       "pinned": false,
       "family": "대학원생 자율연구",
@@ -110,7 +110,7 @@ const data = /* CATALOG_JSON_START */
           "label": "붙임1. 2027년 우수 대학원생 융복합 자율연구 연구팀 신청 명단.xlsx외1건.zip",
           "filename": "붙임1. 2027년 우수 대학원생 융복합 자율연구 연구팀 신청 명단.xlsx외1건.zip",
           "format": "ZIP",
-          "href": "files/2026/2027-notice-cqx9l9/attachments/c10a8e43cb154a82ba391fb6.zip",
+          "href": "files/2027/2027-notice-cqx9l9/attachments/c10a8e43cb154a82ba391fb6.zip",
           "available": true,
           "size": 155429
         }

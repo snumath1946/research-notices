@@ -179,9 +179,16 @@ async function loadModelModules(rootDir) {
   };
 }
 
-function hydrateNoticeRecord(notice, G) {
+function hydrateNoticeRecord(notice, G, M = null) {
   if (!notice || typeof notice !== 'object') return notice;
   const clone = structuredClone(notice);
+  if (M && typeof M.ensureNoticeSchedules === 'function') {
+    M.ensureNoticeSchedules(clone);
+  } else {
+    const titleStr = String(clone.fullTitle || clone.title || '').replace(/^\[[^\]]+\]\s*/, '').trim();
+    const ym = titleStr.match(/^(20\d{2})\s*년(?:도)?(?:\s|$|[가-힣A-Za-z(])/);
+    if (ym) clone.year = Number(ym[1]);
+  }
   if ((!clone.schedules || !clone.schedules.length) && G && typeof G.extractSchedulesFromText === 'function') {
     const extracted = G.extractSchedulesFromText(clone.bodyMarkdown || clone.bodyText || '', clone.title || '신규과제');
     if (Array.isArray(extracted) && extracted.length) {

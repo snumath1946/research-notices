@@ -454,20 +454,24 @@ test('7. Inline/merged-table schedule bug fix, active-only filtering (hides clos
   const catalog = M.parseCatalogScript(await readFile(join(rootDir, 'dist/data/notices.js'), 'utf8'));
   const now = new Date('2026-12-29T14:20:00+09:00');
 
-  // 7a. 2027년 우수 대학원생 융복합 자율연구 지원 신청 안내 (inline "나. 제출기한: 2026. 12. 2.(수)까지") -> closed!
+  // 7a. 2027년 우수 대학원생 융복합 자율연구 지원 신청 안내 -> classified in 2027년도 & closed!
   const gradNotice = catalog.notices.find(n => n.id === '2027-notice-cqx9l9');
   assert.ok(gradNotice, '2027-notice-cqx9l9 exists');
+  assert.equal(gradNotice.year, 2027, '2027년 우수 대학원생 자율연구 must be classified under 2027년도');
+  assert.deepEqual(M.getYears(catalog.notices), [2027], 'Archive contains only 2027년도 without bogus 2026 bucket');
   assert.equal(gradNotice.family, '대학원생 자율연구');
   assert.equal(gradNotice.schedules[0].researcherEnd, '2026-12-02T23:59:00+09:00');
   assert.equal(M.getStatus(gradNotice, now).key, 'closed');
 
-  // Even if schedules array were empty at runtime, ensureNoticeSchedules re-extracts inline deadline accurately
-  const runtimeGradClone = { ...structuredClone(gradNotice), schedules: [] };
+  // Even if schedules array were empty or year stored as 2026 at runtime, ensureNoticeSchedules normalizes year=2027 & status=closed
+  const runtimeGradClone = { ...structuredClone(gradNotice), year: 2026, schedules: [] };
   assert.equal(M.getStatus(runtimeGradClone, now).key, 'closed');
+  assert.equal(runtimeGradClone.year, 2027);
 
   // 7b. 기초연구실 (merged HTML table "나. 신청기간" + inline seal deadline "2027. 3. 2.(화)11:00 까지") -> upcoming (active)!
   const brlNotice = catalog.notices.find(n => n.id === '2026-notice-q40dpy');
   assert.ok(brlNotice, '2026-notice-q40dpy exists');
+  assert.equal(brlNotice.year, 2027);
   assert.equal(brlNotice.schedules[0].researcherStart, '2027-02-25T09:00:00+09:00');
   assert.equal(brlNotice.schedules[0].researcherEnd, '2027-03-09T13:00:00+09:00');
   assert.equal(brlNotice.schedules[0].internalDocEnd, '2027-03-02T11:00:00+09:00');
@@ -478,30 +482,34 @@ test('7. Inline/merged-table schedule bug fix, active-only filtering (hides clos
   const activeOnly = M.filterNotices(catalog.notices, { status: 'active' }, now);
   assert.deepEqual(activeOnly.map(n => n.id), ['2026-notice-q40dpy']);
 
-  // 7d. 3-way Git catalog merge preserves deletions and hydrates remote notices
+  // 7d. 3-way Git catalog merge preserves deletions, normalizes 2027년 year, and hydrates remote notices
   const merged = mergeCatalogThreeWay(
     { notices: [{ id: 'dup-deleted' }, { id: 'kept-1' }] },
-    { notices: [{ id: 'kept-1', updatedAt: '2026-12-29T05:00:00Z', schedules: [{ researcherEnd: '2027-03-09T13:00:00+09:00' }] }] },
-    { notices: [{ id: 'new-remote', bodyMarkdown: '나. 제출기한: 2027. 4. 10.(금)까지', schedules: [] }, { id: 'kept-1', updatedAt: '2026-12-28T01:00:00Z', schedules: [] }] },
+    { notices: [{ id: 'kept-1', year: 2027, updatedAt: '2026-12-29T05:00:00Z', schedules: [{ researcherEnd: '2027-03-09T13:00:00+09:00' }] }] },
+    { notices: [{ id: 'new-remote', year: 2026, fullTitle: '2027년 신규 대학원 지원 안내', bodyMarkdown: '나. 제출기한: 2027. 4. 10.(금)까지', schedules: [] }, { id: 'kept-1', updatedAt: '2026-12-28T01:00:00Z', schedules: [] }] },
     G
   );
   assert.deepEqual(merged.notices.map(n => n.id), ['kept-1', 'new-remote']);
+  assert.equal(merged.notices[1].year, 2027);
   assert.equal(merged.notices[1].schedules[0].researcherEnd, '2027-04-10T23:59:00+09:00');
 });
 
-test('8. UI/UX design system contract: photo scrim, WCAG AA contrast, >=44px touch targets, ellipsis, selective cards & dark mode', async () => {
+test('8. UI/UX v2.8 design system contract: dark mode default, gradient mesh, asymmetric bento, year chapters, photo scrim, WCAG AA & >=44px touch targets', async () => {
   const indexHtml = await readFile(join(rootDir, 'dist/index.html'), 'utf8');
   const stylesCss = await readFile(join(rootDir, 'dist/assets/styles.css'), 'utf8');
   const appJs = await readFile(join(rootDir, 'dist/assets/app.js'), 'utf8');
   const heroAssetExists = existsSync(join(rootDir, 'dist/assets/hero-research.jpg'));
 
   assert.equal(heroAssetExists, true, 'hero-research.jpg photo asset exists');
-  assert.ok(stylesCss.includes('.hero-scrim'), 'photo dark scrim layer defined');
-  assert.ok(appJs.includes('class="hero-scrim"'), 'hero scrim rendered under overlaid text');
+  assert.ok(indexHtml.includes('data-theme="dark"'), 'dark mode UI active on initial paint');
+  assert.ok(indexHtml.includes('class="ambient-mesh"') && stylesCss.includes('.ambient-mesh'), 'aurora gradient mesh layer active');
+  assert.ok(stylesCss.includes('.hero-scrim') && appJs.includes('class="hero-scrim"'), 'photo dark scrim rendered under overlaid text');
+  assert.ok(stylesCss.includes('.bento-card-featured') && appJs.includes('bento-card-featured'), 'asymmetric Bento showcase grid active');
+  assert.ok(stylesCss.includes('.year-chapter') && appJs.includes('class="year-chapter"'), 'year-grouped editorial archive chapters active');
   assert.ok(stylesCss.includes('.truncate-1') && stylesCss.includes('text-overflow: ellipsis'), 'single-line ellipsis defined');
   assert.ok(stylesCss.includes('.clamp-2') && stylesCss.includes('-webkit-line-clamp: 2'), 'multi-line ellipsis clamp defined');
   assert.ok(stylesCss.includes('html[data-theme="dark"]'), 'dark mode UI theme tokens defined');
-  assert.ok(indexHtml.includes('id="theme-toggle"'), 'dark mode toggle button present');
+  assert.ok(indexHtml.includes('id="theme-toggle"'), 'dark/light mode toggle button present');
   assert.ok(!stylesCss.includes('transition: all'), 'never uses transition: all');
   assert.ok(stylesCss.includes('prefers-reduced-motion: reduce'), 'honors prefers-reduced-motion');
 
@@ -535,10 +543,10 @@ test('8. UI/UX design system contract: photo scrim, WCAG AA contrast, >=44px tou
     return (l1 + 0.05) / (l2 + 0.05);
   };
 
-  assert.ok(ratio('#ffffff', '#060d1c') >= 15, 'Hero headline over dark scrim exceeds AAA contrast');
-  assert.ok(ratio('#0b1324', '#f5f7fb') >= 15, 'Light mode primary ink contrast >= 15:1');
-  assert.ok(ratio('#5b6b82', '#f5f7fb') >= 4.5, 'Light mode muted ink meets WCAG AA >= 4.5:1');
-  assert.ok(ratio('#f1f5f9', '#090f1d') >= 15, 'Dark mode primary ink contrast >= 15:1');
-  assert.ok(ratio('#94a3b8', '#090f1d') >= 4.5, 'Dark mode muted ink meets WCAG AA >= 4.5:1');
+  assert.ok(ratio('#ffffff', '#040914') >= 16, 'Hero headline over dark scrim exceeds AAA contrast');
+  assert.ok(ratio('#0a1222', '#f3f6fc') >= 15, 'Light mode primary ink contrast >= 15:1');
+  assert.ok(ratio('#58687f', '#f3f6fc') >= 4.5, 'Light mode muted ink meets WCAG AA >= 4.5:1');
+  assert.ok(ratio('#ecf2fc', '#060a14') >= 16, 'Dark mode primary ink contrast >= 16:1');
+  assert.ok(ratio('#93a4be', '#060a14') >= 4.5, 'Dark mode muted ink meets WCAG AA >= 4.5:1');
 });
 

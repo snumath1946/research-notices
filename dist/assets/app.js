@@ -1,6 +1,6 @@
 /*
- * app.js — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v2.7)
- * 유효 공모 기본 필터(접수 마감 숨김) · 공문 원형 열람 · 선택적 벤토/레저 뷰 · 다크 모드 · HWPX/ICS 내보내기
+ * app.js — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v2.8)
+ * 유효 공모 기본 표시 · 연도별 보관함 사업연도(2027년도) 챕터 분류 · 다크모드/벤토 그리드 기본 UI · HWPX/ICS 내보내기
  */
 (function () {
   'use strict';
@@ -18,7 +18,7 @@
   let catalog = structuredClone(window.ResearchNoticesData || { meta: {}, notices: [] });
   let serverActive = false;
   let showAdminControls = sessionStorage.getItem('snu_admin_unlocked') === '1' || lockCfg.hideEntryButtonsForGuests === false;
-  let viewMode = localStorage.getItem('snu_notice_view') || 'table';
+  let viewMode = localStorage.getItem('snu_notice_view_v28') || 'card';
   let paperFont = localStorage.getItem('snu_gongmun_font') || 'serif';
   let paperSize = localStorage.getItem('snu_gongmun_size') || 'md';
   let lastListHash = '#/';
@@ -54,7 +54,7 @@
   themeToggle?.addEventListener('click', () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
-    try { localStorage.setItem('snu_portal_theme', next); } catch {}
+    try { localStorage.setItem('snu_portal_theme_v28', next); } catch {}
     syncThemeButtonLabel();
   });
   syncThemeButtonLabel();
@@ -71,7 +71,7 @@
       document.getElementById('brand-title').textContent = 'Dept. of Mathematical Sciences · Funding Calls';
       document.getElementById('nav-list').textContent = 'Active Calls';
       document.getElementById('nav-guide').textContent = 'Application Guide';
-      document.getElementById('nav-archive').textContent = 'Archive';
+      document.getElementById('nav-archive').textContent = 'Year Archive';
       const swPub = document.getElementById('switch-public');
       const swAdm = document.getElementById('switch-admin');
       if (swPub) swPub.textContent = 'Notice Board';
@@ -123,9 +123,9 @@
         <section class="editorial-notes">
           <h2 class="editorial-notes-title">Before Applying</h2>
           <ul class="editorial-notes-list">
-            <li><strong>Check Both Deadlines</strong>Internal SNU seal or official-letter requests close ahead of the researcher IRIS deadline.</li>
-            <li><strong>Host Institution on IRIS</strong>Select <strong>Seoul National University R&amp;DB Foundation</strong> when submitting via IRIS.</li>
-            <li><strong>Documents for Official Seal</strong>Email the application cover page, research plan, and pledge form to the department office first.</li>
+            <li><strong><span class="editorial-note-index">01</span>Check Both Deadlines</strong>Internal SNU seal or official-letter requests close ahead of the researcher IRIS deadline.</li>
+            <li><strong><span class="editorial-note-index">02</span>Host Institution on IRIS</strong>Select <strong>Seoul National University R&amp;DB Foundation</strong> when submitting via IRIS.</li>
+            <li><strong><span class="editorial-note-index">03</span>Documents for Official Seal</strong>Email the application cover page, research plan, and pledge form to the department office first.</li>
           </ul>
           <a class="editorial-guide-link" href="#/guide"><span>Read full procedure</span>${icon('arrow')}</a>
         </section>
@@ -141,15 +141,15 @@
         <h2 class="editorial-notes-title">신청 전 필수 확인사항</h2>
         <ul class="editorial-notes-list">
           <li>
-            <strong>사전 공문·직인 제출기한 확인</strong>
+            <strong><span class="editorial-note-index">01</span>사전 공문·직인 제출기한 확인</strong>
             확약서 직인 날인 또는 비전임 교원 산단 공문이 필요한 과제는 연구자 접수 마감일보다 앞서 서류 제출이 마감됩니다.
           </li>
           <li>
-            <strong>IRIS 주관연구기관 선택</strong>
+            <strong><span class="editorial-note-index">02</span>IRIS 주관연구기관 선택</strong>
             범부처통합연구지원시스템(IRIS) 신청 시 주관연구기관은 <strong>서울대학교 산학협력단</strong>으로 선택해 주세요.
           </li>
           <li>
-            <strong>관인 날인·공문 요청 서류</strong>
+            <strong><span class="editorial-note-index">03</span>관인 날인·공문 요청 서류</strong>
             처리가 필요한 경우 과제 신청서 첫 페이지, 연구계획서, 확약서를 행정실로 먼저 보내주셔야 진행됩니다.
           </li>
         </ul>
@@ -180,6 +180,7 @@
     const activeNotices = notices.filter(n => M.isNoticeActive(n));
     const closedCount = notices.filter(n => M.getStatus(n).key === 'closed').length;
     const activeSealCount = activeNotices.filter(n => (n.schedules || []).some(s => s.internalDocEnd)).length;
+    const pad2 = num => String(num).padStart(2, '0');
 
     document.title = (archiveMode ? '연도별 공고 보관함' : '연구과제 공모 안내') + ' | 서울대학교 수리과학부';
 
@@ -195,8 +196,8 @@
                 <div class="hero-glass-tag">
                   <span class="hero-live-dot" aria-hidden="true"></span>
                   <span>${isEn
-                    ? (archiveMode ? 'Complete Notice Archive' : 'Currently Valid Funding Calls')
-                    : (archiveMode ? '연도별 전체 공문 아카이브' : '현재 신청 가능한 유효 공모 안내')}</span>
+                    ? (archiveMode ? 'Business-Year Notice Archive' : 'Currently Valid Funding Calls')
+                    : (archiveMode ? '사업연도 기준 전체 공문 아카이브' : '현재 신청 가능한 유효 공모 안내')}</span>
                 </div>
                 <h1 class="hero-title">${isEn
                   ? (archiveMode ? 'Funding Call Archive' : 'Research Funding Calls')
@@ -204,21 +205,21 @@
                 <p class="hero-desc">${isEn
                   ? 'Review official SNU funding notices in their original document layout, check IRIS and prior-seal deadlines, and download forms.'
                   : (archiveMode
-                    ? '접수 마감된 지난 공고를 포함해 연도별 시행 공문 원문과 변경 이력, 첨부서식을 모두 열람할 수 있습니다.'
+                    ? '모든 연구과제 공고를 대상 사업연도(예: 2027년도)별로 분류해 원본 공문, 변경 대비표, 첨부서식을 보관합니다.'
                     : '접수 마감된 공모는 자동으로 숨기고 현재 접수 기간이 유효한 과제만 표시합니다. 원문 공문 표와 직인 기한을 바로 확인하세요.')}</p>
               </div>
               <div class="hero-metrics" aria-label="공고 수치 요약">
                 <div class="hero-metric hero-metric-accent">
                   <span class="hero-metric-label">${isEn ? 'Valid Calls' : '유효 공모'}</span>
-                  <span class="hero-metric-value">${activeNotices.length}<small>${isEn ? '' : '건'}</small></span>
+                  <span class="hero-metric-value">${pad2(activeNotices.length)}<small>${isEn ? '' : '건'}</small></span>
                 </div>
                 <div class="hero-metric">
-                  <span class="hero-metric-label">${isEn ? 'Prior Seal Req.' : '사전 직인·공문'}</span>
-                  <span class="hero-metric-value">${activeSealCount}<small>${isEn ? '' : '건'}</small></span>
+                  <span class="hero-metric-label">${isEn ? 'Prior Seal' : '사전 직인기한'}</span>
+                  <span class="hero-metric-value">${pad2(activeSealCount)}<small>${isEn ? '' : '건'}</small></span>
                 </div>
-                <a class="hero-metric-link" href="${archiveMode ? '#/' : '#/archive'}" title="${isEn ? 'Open Archive' : '연도별 보관함에서 마감 공고 보기'}">
-                  <span class="hero-metric-label">${archiveMode ? (isEn ? 'Back to Active' : '유효 공모로') : (isEn ? 'Archived' : '마감 보관')}</span>
-                  <span class="hero-metric-value">${closedCount}<small>${isEn ? '' : '건 →'}</small></span>
+                <a class="hero-metric-link" href="${archiveMode ? '#/' : '#/archive'}" title="${isEn ? 'Open Archive' : '연도별 보관함 열기'}">
+                  <span class="hero-metric-label">${archiveMode ? (isEn ? 'Active Board' : '유효 공모로') : (isEn ? 'Archive Total' : '보관함 전체')}</span>
+                  <span class="hero-metric-value">${pad2(notices.length)}<small>${isEn ? '' : '건 →'}</small></span>
                 </a>
               </div>
             </div>
@@ -232,8 +233,8 @@
             <div class="filter-cluster">
               <form class="board-toolbar" id="board-filter-form" role="search" data-guest="${showAdminControls ? 'false' : 'true'}">
                 <select class="control-select" id="f-year" aria-label="사업연도">
-                  <option value="all">${isEn ? 'All Years' : '전체 연도'}</option>
-                  ${years.map(y => `<option value="${y}"${String(y) === state.year ? ' selected' : ''}>${y}${isEn ? '' : '년도'}</option>`).join('')}
+                  <option value="all">${isEn ? 'All Years' : '전체 사업연도'}</option>
+                  ${years.map(y => `<option value="${y}"${String(y) === state.year ? ' selected' : ''}>${y}${isEn ? '' : '년도 사업'}</option>`).join('')}
                 </select>
                 <div class="search-wrap">
                   <span class="search-lead-icon">${icon('search')}</span>
@@ -258,8 +259,8 @@
                 <div class="board-meta-controls">
                   <span id="board-count" class="board-count-text"></span>
                   <div class="view-toggle" role="group" aria-label="목록 보기 방식">
-                    <button type="button" data-view="table" aria-pressed="${viewMode === 'table'}">${isEn ? 'Ledger' : '게시판형'}</button>
                     <button type="button" data-view="card" aria-pressed="${viewMode === 'card'}">${isEn ? 'Bento' : '벤토형'}</button>
+                    <button type="button" data-view="table" aria-pressed="${viewMode === 'table'}">${isEn ? 'List' : '리스트형'}</button>
                   </div>
                 </div>
               </div>
@@ -294,6 +295,146 @@
       }));
     }
 
+    const revisionBadge = n => {
+      const revs = Array.isArray(n.revisions) ? n.revisions : [];
+      if (!revs.length) return '';
+      const latest = revs[revs.length - 1];
+      const revNum = latest.revNumber || revs.length;
+      const shortDate = latest.date ? String(latest.date).slice(5).replace('-', '.') + '.' : '';
+      const label = isEn
+        ? `Amended (Rev.${revNum}${shortDate ? ' · ' + shortDate : ''})`
+        : `수정공고 ${revNum}차${shortDate ? ' · ' + shortDate : ''}`;
+      return `<span class="badge-revised">${esc(label)}</span>`;
+    };
+
+    const titleRevPrefix = n => {
+      const revs = Array.isArray(n.revisions) ? n.revisions : [];
+      if (!revs.length) return '';
+      const revNum = revs[revs.length - 1].revNumber || revs.length;
+      return `<span class="title-rev-tag">${isEn ? `[Amended #${revNum}]` : `[수정공고 ${revNum}차]`}</span> `;
+    };
+
+    function renderBentoCardsHtml(items) {
+      return `<div class="bento-grid">${items.map((n, idx) => {
+        const sched = M.getPrimarySchedule(n);
+        const dday = sched ? M.getDdayBadge(sched.researcherEnd) : null;
+        const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
+        const isActive = M.isNoticeActive(n);
+        const isFeatured = idx === 0 && isActive;
+        const fullTitleText = n.displayFullTitle || n.fullTitle;
+        const subInfo = [n.displayProgram || n.program, ...(n.types || []), n.docHeader?.execNumber].filter(Boolean).join(' · ');
+
+        if (isFeatured) {
+          return `<a class="bento-card bento-card-featured" href="#/notice/${encodeURIComponent(n.id)}">
+            <div class="bento-featured-main">
+              <div>
+                <div class="bento-card-top">
+                  <span class="bento-card-kicker">${n.year}${isEn ? '' : '년도 사업'} · ${esc(n.displayRound || n.round)} · ${esc(n.displayTitle || n.title)}</span>
+                  <span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                    ${revisionBadge(n)}
+                    ${statusBadge(n)}
+                    ${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}
+                  </span>
+                </div>
+                <h2 class="bento-card-title clamp-2" title="${esc(fullTitleText)}">${titleRevPrefix(n)}${esc(fullTitleText)}</h2>
+              </div>
+              <p class="bento-card-sub truncate-1" title="${esc(subInfo)}">${esc(subInfo)}</p>
+            </div>
+            <div class="bento-featured-rail">
+              <div class="bento-timeline">
+                ${sched?.internalDocEnd ? `
+                  <div class="bento-time-row">
+                    <span class="bento-time-label" style="color:var(--amber);">★ ${esc(sched.internalDocLabel || '사전 직인·공문 요청 기한')}</span>
+                    <span class="bento-time-val" style="color:var(--amber);">~ ${esc(M.formatShortKst(sched.internalDocEnd))}</span>
+                  </div>
+                ` : ''}
+                <div class="bento-time-row">
+                  <span class="bento-time-label">${isEn ? 'Researcher IRIS Deadline' : '연구책임자 신청·제출 마감'}</span>
+                  <span class="bento-time-val">
+                    <span>${sched ? `${sched.researcherStart ? esc(M.formatShortKst(sched.researcherStart).slice(5)) + ' ~ ' : '~ '}${esc(M.formatShortKst(sched.researcherEnd))}` : (isEn ? 'See notice' : '본문 확인')}</span>
+                  </span>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:12px;border-top:1px solid var(--line-soft);">
+                <span style="font-size:var(--text-sm);color:var(--muted);font-weight:650;">${isEn ? `Attachments: ${filesCount}` : `첨부서식 ${filesCount}개`}</span>
+                <span class="bento-cta-hint">${isEn ? 'Open Official Notice' : '공문 원문 · 서식 열람'} ${icon('arrow')}</span>
+              </div>
+            </div>
+          </a>`;
+        }
+
+        return `<a class="bento-card${!isActive ? ' bento-card-closed' : ''}" href="#/notice/${encodeURIComponent(n.id)}">
+          <div>
+            <div class="bento-card-top">
+              <span class="bento-card-kicker">${n.year}${isEn ? '' : '년도'} · ${esc(n.displayTitle || n.title)}</span>
+              <span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;">${revisionBadge(n)}${statusBadge(n)}</span>
+            </div>
+            <h3 class="bento-card-title clamp-2" title="${esc(fullTitleText)}">${titleRevPrefix(n)}${esc(fullTitleText)}</h3>
+            <p class="bento-card-sub truncate-1" title="${esc(subInfo)}">${esc(subInfo)}</p>
+          </div>
+          <div class="bento-card-foot">
+            <div style="min-width:0;">
+              <div class="deadline-primary">
+                <span>${isEn ? 'Deadline:' : '마감:'} ${sched ? esc(M.formatShortKst(sched.researcherEnd)) : (isEn ? 'See notice' : '본문 확인')}</span>
+                ${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}
+              </div>
+              ${sched?.internalDocEnd ? `<div class="deadline-internal" title="${esc(sched.internalDocLabel || '')}"><span class="truncate-1">사전 직인·공문 ~ ${esc(M.formatShortKst(sched.internalDocEnd))}</span></div>` : ''}
+            </div>
+            <span class="bento-cta-hint">${isEn ? `Files (${filesCount})` : `첨부 ${filesCount}건`} ${icon('arrow')}</span>
+          </div>
+        </a>`;
+      }).join('')}</div>`;
+    }
+
+    function renderLedgerTableHtml(items) {
+      return `
+        <table class="board-table" aria-label="연구과제 공모 게시판 목록">
+          <thead>
+            <tr>
+              <th class="col-no">${isEn ? 'No.' : '구분'}</th>
+              <th>${isEn ? 'Official Notice Title' : '공문 제목 및 사업유형'}</th>
+              <th class="col-deadline">${isEn ? 'IRIS / Prior Seal Deadline' : '연구자 마감 · 사전 직인기한'}</th>
+              <th class="col-status">${isEn ? 'Status' : '상태'}</th>
+              <th class="col-files">${isEn ? 'Files' : '첨부'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${items.map((n, idx) => {
+              const sched = M.getPrimarySchedule(n);
+              const dday = sched ? M.getDdayBadge(sched.researcherEnd) : null;
+              const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
+              const subInfo = [n.displayProgram || n.program, ...(n.types || []), n.docHeader?.execNumber].filter(Boolean).join(' · ');
+              const fullTitleText = n.displayFullTitle || n.fullTitle;
+              const shortTitleText = n.displayTitle || n.title;
+              return `<tr>
+                <td class="col-no">${n.pinned ? `<span class="pin-badge">${isEn ? 'PIN' : '주요'}</span>` : (items.length - idx)}</td>
+                <td>
+                  <a class="board-title-link" href="#/notice/${encodeURIComponent(n.id)}">
+                    <div class="board-item-meta">
+                      <span>${n.year}${isEn ? '' : '년도 사업'} · ${esc(n.displayRound || n.round)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span class="board-item-family truncate-1" title="${esc(shortTitleText)}">${esc(shortTitleText)}</span>
+                      ${revisionBadge(n)}
+                    </div>
+                    <div class="board-item-title clamp-2" title="${esc(fullTitleText)}">${titleRevPrefix(n)}${esc(fullTitleText)}</div>
+                    <div class="board-item-sub truncate-1" title="${esc(subInfo)}">${esc(subInfo)}</div>
+                  </a>
+                </td>
+                <td class="col-deadline">
+                  ${sched
+                    ? `<div class="deadline-primary"><span>~ ${esc(M.formatShortKst(sched.researcherEnd))}</span>${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}</div>`
+                    : `<span style="color:var(--muted);font-size:var(--text-sm);">${isEn ? 'See notice text' : '본문 일정 확인'}</span>`}
+                  ${sched?.internalDocEnd ? `<div class="deadline-internal" title="${esc(sched.internalDocLabel || '')}"><span class="truncate-1">사전 직인·공문 ~ ${esc(M.formatShortKst(sched.internalDocEnd))}</span></div>` : ''}
+                </td>
+                <td class="col-status">${statusBadge(n)}</td>
+                <td class="col-files"><span style="font-size:var(--text-sm);color:var(--secondary);font-weight:750;font-variant-numeric:tabular-nums;">${filesCount}${isEn ? '' : '개'}</span></td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
     function applyAndRender() {
       state.year = document.getElementById('f-year').value;
       state.query = queryInput.value;
@@ -314,18 +455,17 @@
       syncTopNavStrings();
 
       const filtered = M.filterNotices(notices, state);
-      document.getElementById('board-count').textContent = isEn ? `${filtered.length} calls` : `유효 목록 ${filtered.length}건`;
-      if (state.status !== 'active') {
-        document.getElementById('board-count').textContent = isEn ? `${filtered.length} notices` : `총 ${filtered.length}건`;
-      }
+      document.getElementById('board-count').textContent = state.status === 'active'
+        ? (isEn ? `${filtered.length} valid` : `유효 공모 ${filtered.length}건`)
+        : (isEn ? `${filtered.length} notices` : `총 ${filtered.length}건`);
       const mount = document.getElementById('board-results-mount');
 
       const archivedFootnoteHtml = (!archiveMode && state.status === 'active' && closedCount > 0)
         ? `<div class="archived-footnote">
             <span>${isEn
               ? `${closedCount} closed calls are hidden so only active opportunities stand out.`
-              : `접수 마감된 지난 공모 ${closedCount}건은 목록에서 자동 숨김 처리되었습니다.`}</span>
-            <a href="#/archive">${isEn ? 'Browse Archive →' : '연도별 보관함에서 마감 공고 보기 →'}</a>
+              : `접수 마감된 지난 공모 ${closedCount}건은 메인 화면에서 자동 숨김 처리되었습니다.`}</span>
+            <a href="#/archive">${isEn ? 'Browse Year Archive →' : '연도별 보관함에서 마감 공고 보기 →'}</a>
           </div>`
         : '';
 
@@ -335,11 +475,11 @@
           : (isEn ? 'No matching notices found.' : '검색 조건에 맞는 공모 안내가 없습니다.');
         mount.innerHTML = `
           <div class="empty-box">
-            <p style="font-size:1.1rem;font-weight:750;color:var(--ink);margin:0 0 8px;">${esc(emptyTitle)}</p>
+            <p style="font-size:1.12rem;font-weight:800;color:var(--ink-strong);margin:0 0 8px;">${esc(emptyTitle)}</p>
             <p style="margin:0 0 18px;">${isEn ? 'Reset filters or check the archive for closed calls.' : '필터를 초기화하거나 연도별 보관함에서 지난 공고를 확인해 보세요.'}</p>
             <div style="display:inline-flex;gap:10px;flex-wrap:wrap;justify-content:center;">
               <button type="button" class="btn btn-outline btn-sm" id="btn-reset-filters">${isEn ? 'Reset Filters' : '필터 초기화'}</button>
-              ${!archiveMode && closedCount > 0 ? `<a class="btn btn-subtle btn-sm" href="#/archive">${isEn ? 'View Closed Archive' : `마감 공고 보관함 (${closedCount}건)`}</a>` : ''}
+              ${!archiveMode && closedCount > 0 ? `<a class="btn btn-subtle btn-sm" href="#/archive">${isEn ? 'View Archive' : `연도별 보관함 (${notices.length}건)`}</a>` : ''}
             </div>
           </div>`;
         document.getElementById('btn-reset-filters')?.addEventListener('click', () => {
@@ -352,104 +492,31 @@
         return;
       }
 
-      const revisionBadge = n => {
-        const revs = Array.isArray(n.revisions) ? n.revisions : [];
-        if (!revs.length) return '';
-        const latest = revs[revs.length - 1];
-        const revNum = latest.revNumber || revs.length;
-        const shortDate = latest.date ? String(latest.date).slice(5).replace('-', '.') + '.' : '';
-        const label = isEn
-          ? `Amended (Rev.${revNum}${shortDate ? ' · ' + shortDate : ''})`
-          : `수정공고 ${revNum}차${shortDate ? ' · ' + shortDate : ''}`;
-        return `<span class="badge-revised">${esc(label)}</span>`;
-      };
-
-      const titleRevPrefix = n => {
-        const revs = Array.isArray(n.revisions) ? n.revisions : [];
-        if (!revs.length) return '';
-        const revNum = revs[revs.length - 1].revNumber || revs.length;
-        return `<span class="title-rev-tag">${isEn ? `[Amended #${revNum}]` : `[수정공고 ${revNum}차]`}</span> `;
-      };
-
-      if (viewMode === 'card') {
-        mount.innerHTML = `<div class="bento-grid">${filtered.map((n, idx) => {
-          const sched = M.getPrimarySchedule(n);
-          const dday = sched ? M.getDdayBadge(sched.researcherEnd) : null;
-          const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
-          const isFeatured = idx === 0 && M.isNoticeActive(n);
-          const fullTitleText = n.displayFullTitle || n.fullTitle;
-          const subInfo = [n.displayProgram || n.program, n.docHeader?.execNumber].filter(Boolean).join(' · ');
-          return `<a class="bento-card${isFeatured ? ' bento-card-featured' : ''}" href="#/notice/${encodeURIComponent(n.id)}">
-            <div>
-              <div class="bento-card-top">
-                <span class="bento-card-kicker">${n.year}${isEn ? '' : '년도'} · ${esc(n.displayRound || n.round)} · ${esc(n.displayTitle || n.title)}</span>
-                <span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;">${revisionBadge(n)}${statusBadge(n)}</span>
+      // 연도별 보관함(#/archive): 사업연도(예: 2027년도)별 챕터 그룹으로 명확히 구분 렌더링
+      if (archiveMode) {
+        const groupedYears = [...new Set(filtered.map(n => Number(n.year)))].sort((a, b) => b - a);
+        mount.innerHTML = groupedYears.map(yr => {
+          const yrItems = filtered.filter(n => Number(n.year) === yr);
+          const yrActive = yrItems.filter(n => M.isNoticeActive(n)).length;
+          const yrClosed = yrItems.length - yrActive;
+          const bodyHtml = viewMode === 'card' ? renderBentoCardsHtml(yrItems) : renderLedgerTableHtml(yrItems);
+          return `<section class="year-chapter" aria-label="${yr}년도 사업 공모 보관함">
+            <header class="year-chapter-head">
+              <div class="year-chapter-title-wrap">
+                <span class="year-chapter-num">${yr}</span>
+                <span class="year-chapter-label">${isEn ? `${yr} Funding Program Calls` : `${yr}년도 연구과제 공모`}</span>
               </div>
-              <h2 class="bento-card-title clamp-2" title="${esc(fullTitleText)}">${titleRevPrefix(n)}${esc(fullTitleText)}</h2>
-              <p class="bento-card-sub truncate-1" title="${esc(subInfo)}">${esc(subInfo)}</p>
-            </div>
-            <div class="bento-card-foot">
-              <div style="min-width:0;">
-                <div class="deadline-primary">
-                  <span>${isEn ? 'Deadline:' : '접수 마감:'} ${sched ? esc(M.formatShortKst(sched.researcherEnd)) : (isEn ? 'See notice' : '본문 확인')}</span>
-                  ${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}
-                </div>
-                ${sched?.internalDocEnd ? `<div class="deadline-internal" title="${esc(sched.internalDocLabel || '')}"><span class="truncate-1">사전 직인·공문 ~ ${esc(M.formatShortKst(sched.internalDocEnd))}</span></div>` : ''}
-              </div>
-              <span class="bento-cta-hint">${isEn ? `Files (${filesCount}) · Open` : `첨부 ${filesCount}건 · 공문 열람`} ${icon('arrow')}</span>
-            </div>
-          </a>`;
-        }).join('')}</div>${archivedFootnoteHtml}`;
+              <span class="year-chapter-summary">${isEn
+                ? `${yrItems.length} total (${yrActive} active · ${yrClosed} closed)`
+                : `총 ${yrItems.length}건 (유효 ${yrActive}건 · 마감 ${yrClosed}건)`}</span>
+            </header>
+            ${bodyHtml}
+          </section>`;
+        }).join('');
         return;
       }
 
-      mount.innerHTML = `
-        <table class="board-table" aria-label="연구과제 공모 게시판 목록">
-          <thead>
-            <tr>
-              <th class="col-no">${isEn ? 'No.' : '구분'}</th>
-              <th>${isEn ? 'Official Notice Title' : '공문 제목 및 사업유형'}</th>
-              <th class="col-deadline">${isEn ? 'IRIS / Prior Seal Deadline' : '연구자 마감 · 사전 직인기한'}</th>
-              <th class="col-status">${isEn ? 'Status' : '상태'}</th>
-              <th class="col-files">${isEn ? 'Files' : '첨부'}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${filtered.map((n, idx) => {
-              const sched = M.getPrimarySchedule(n);
-              const dday = sched ? M.getDdayBadge(sched.researcherEnd) : null;
-              const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
-              const subInfo = [n.displayProgram || n.program, ...(n.types || []), n.docHeader?.execNumber].filter(Boolean).join(' · ');
-              const fullTitleText = n.displayFullTitle || n.fullTitle;
-              const shortTitleText = n.displayTitle || n.title;
-              return `<tr>
-                <td class="col-no">${n.pinned ? `<span class="pin-badge">${isEn ? 'PIN' : '주요'}</span>` : (filtered.length - idx)}</td>
-                <td>
-                  <a class="board-title-link" href="#/notice/${encodeURIComponent(n.id)}">
-                    <div class="board-item-meta">
-                      <span>${n.year}${isEn ? '' : '년도'} ${esc(n.displayRound || n.round)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span class="board-item-family truncate-1" title="${esc(shortTitleText)}">${esc(shortTitleText)}</span>
-                      ${revisionBadge(n)}
-                    </div>
-                    <div class="board-item-title clamp-2" title="${esc(fullTitleText)}">${titleRevPrefix(n)}${esc(fullTitleText)}</div>
-                    <div class="board-item-sub truncate-1" title="${esc(subInfo)}">${esc(subInfo)}</div>
-                  </a>
-                </td>
-                <td class="col-deadline">
-                  ${sched
-                    ? `<div class="deadline-primary"><span>~ ${esc(M.formatShortKst(sched.researcherEnd))}</span>${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}</div>`
-                    : `<span style="color:var(--muted);font-size:var(--text-sm);">${isEn ? 'See notice text' : '본문 일정 확인'}</span>`}
-                  ${sched?.internalDocEnd ? `<div class="deadline-internal" title="${esc(sched.internalDocLabel || '')}"><span class="truncate-1">사전 직인·공문 ~ ${esc(M.formatShortKst(sched.internalDocEnd))}</span></div>` : ''}
-                </td>
-                <td class="col-status">${statusBadge(n)}</td>
-                <td class="col-files"><span style="font-size:var(--text-sm);color:var(--secondary);font-weight:700;font-variant-numeric:tabular-nums;">${filesCount}${isEn ? '' : '개'}</span></td>
-              </tr>`;
-            }).join('')}
-          </tbody>
-        </table>
-        ${archivedFootnoteHtml}
-      `;
+      mount.innerHTML = (viewMode === 'card' ? renderBentoCardsHtml(filtered) : renderLedgerTableHtml(filtered)) + archivedFootnoteHtml;
     }
 
     document.getElementById('board-filter-form').addEventListener('submit', e => { e.preventDefault(); applyAndRender(); });
@@ -464,7 +531,7 @@
 
     document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => {
       viewMode = btn.dataset.view;
-      try { localStorage.setItem('snu_notice_view', viewMode); } catch {}
+      try { localStorage.setItem('snu_notice_view_v28', viewMode); } catch {}
       document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
       applyAndRender();
     }));
@@ -683,7 +750,7 @@
           <nav class="breadcrumb" aria-label="현재 위치">
             <a href="${esc(lastListHash)}">${isEn ? '← Back to Calls' : '← 공모 목록'}</a>
             <span aria-hidden="true">/</span>
-            <span>${n.year}${isEn ? '' : '년도'}</span>
+            <span>${n.year}${isEn ? '' : '년도 사업'}</span>
             <span aria-hidden="true">/</span>
             <span class="breadcrumb-current truncate-1" title="${esc(n.displayTitle || n.title)}">${esc(n.displayTitle || n.title)}</span>
           </nav>
@@ -705,12 +772,12 @@
           <div class="workspace-region">
             <section class="spec-strip" aria-label="핵심 신청 일정 요약">
               <div class="spec-item">
-                <span class="spec-label">${isEn ? 'Status & Round' : '접수 상태 · 공모 차수'}</span>
+                <span class="spec-label">${isEn ? 'Status & Program Year' : '접수 상태 · 사업연도'}</span>
                 <span class="spec-value" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   ${statusBadge(n)}
                   ${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}
                   ${sortedRevs.length ? `<span class="badge-revised">수정공고 ${sortedRevs[0].revNumber}차</span>` : ''}
-                  <span style="font-size:var(--text-sm);color:var(--secondary);font-weight:600;">${n.year} · ${esc(n.displayRound || n.round)}</span>
+                  <span style="font-size:var(--text-sm);color:var(--secondary);font-weight:650;">${n.year}${isEn ? '' : '년도'} · ${esc(n.displayRound || n.round)}</span>
                 </span>
               </div>
               <div class="spec-item">
@@ -801,7 +868,7 @@
     main.innerHTML = `
       <section class="hero-wrap">
         <div class="container">
-          <div class="hero-showcase" style="min-height:210px;">
+          <div class="hero-showcase" style="min-height:220px;">
             <img class="hero-photo" src="assets/hero-research.jpg" alt="" width="1493" height="640" decoding="async">
             <div class="hero-mesh" aria-hidden="true"></div>
             <div class="hero-scrim" aria-hidden="true"></div>
