@@ -1,6 +1,6 @@
 /*
- * app.js — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v2.9)
- * 서울대 정문('샤' · 관악산) 주간·야경·항공 3종 실사 연동 · 유효 공모 기본 표시 · 2027년도 챕터 보관함
+ * app.js — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v3.1)
+ * 상단 풀블리드 파노라마 배경 + 정문 야경 · 정문 주간 · 항공 조감 3종 순차 전환 · 유효 공모 기본 표시
  */
 (function () {
   'use strict';
@@ -14,12 +14,26 @@
   const isEn = lang === 'en';
   document.documentElement.lang = lang;
 
+  const HERO_PHOTO_SEQUENCE = ['night', 'day', 'aerial'];
+  const HERO_CYCLE_INTERVAL_MS = 5000;
+
   const lockCfg = window.ResearchNoticesAdminLock || { enabled: false, hideEntryButtonsForGuests: true };
   let catalog = structuredClone(window.ResearchNoticesData || { meta: {}, notices: [] });
   let serverActive = false;
   let showAdminControls = sessionStorage.getItem('snu_admin_unlocked') === '1' || lockCfg.hideEntryButtonsForGuests === false;
   let viewMode = localStorage.getItem('snu_notice_view_v28') || 'card';
-  let heroScenePref = sessionStorage.getItem('snu_hero_scene') || 'auto'; // 'auto' | 'night' | 'day' | 'aerial'
+
+  let savedScene = 'cycle';
+  try {
+    const rawSaved = sessionStorage.getItem('snu_hero_scene_v31');
+    if (rawSaved === 'cycle' || HERO_PHOTO_SEQUENCE.includes(rawSaved)) {
+      savedScene = rawSaved;
+    }
+  } catch {}
+
+  let heroScenePref = savedScene; // 'cycle' | 'night' | 'day' | 'aerial'
+  let heroCycleIndex = 0;
+  let heroCycleTimer = null;
   let currentRouteKind = 'list'; // 'list' | 'archive' | 'guide' | 'detail'
   let paperFont = localStorage.getItem('snu_gongmun_font') || 'serif';
   let paperSize = localStorage.getItem('snu_gongmun_size') || 'md';
@@ -28,6 +42,7 @@
   const main = document.getElementById('main');
   const langToggle = document.getElementById('language-toggle');
   const themeToggle = document.getElementById('theme-toggle');
+  const globalPhotoCanvas = document.getElementById('global-photo-canvas');
 
   const ICONS = {
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -43,30 +58,75 @@
   };
   const icon = name => `<span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[name] || ICONS.file}</svg></span>`;
 
-  function resolveActiveHeroPhoto(routeKind = currentRouteKind) {
-    if (heroScenePref === 'night' || heroScenePref === 'day' || heroScenePref === 'aerial') {
+  function resolveActiveHeroPhoto() {
+    if (HERO_PHOTO_SEQUENCE.includes(heroScenePref)) {
       return heroScenePref;
     }
-    if (routeKind === 'archive') return 'aerial';
-    if (routeKind === 'guide') return 'day';
-    return document.documentElement.dataset.theme === 'light' ? 'day' : 'night';
+    return HERO_PHOTO_SEQUENCE[heroCycleIndex % HERO_PHOTO_SEQUENCE.length];
   }
 
   function applyHeroPhotoToDom() {
+    const activePhoto = resolveActiveHeroPhoto();
+    if (globalPhotoCanvas) {
+      globalPhotoCanvas.dataset.activePhoto = activePhoto;
+    }
     const heroEl = document.querySelector('.hero-showcase');
     if (!heroEl) return;
-    heroEl.dataset.activePhoto = resolveActiveHeroPhoto(currentRouteKind);
+    heroEl.dataset.activePhoto = activePhoto;
     heroEl.querySelectorAll('[data-hero-scene]').forEach(btn => {
-      btn.setAttribute('aria-pressed', String(btn.dataset.heroScene === heroScenePref));
+      const val = btn.dataset.heroScene;
+      btn.setAttribute('aria-pressed', String(val === heroScenePref));
+      if (heroScenePref === 'cycle' && val === activePhoto) {
+        btn.setAttribute('data-current-slide', 'true');
+      } else {
+        btn.removeAttribute('data-current-slide');
+      }
     });
   }
+
+  function stopHeroCycleTimer() {
+    if (heroCycleTimer !== null) {
+      clearInterval(heroCycleTimer);
+      heroCycleTimer = null;
+    }
+  }
+
+  function syncHeroCycleTimer() {
+    stopHeroCycleTimer();
+    if (heroScenePref !== 'cycle' || document.hidden) return;
+    heroCycleTimer = setInterval(() => {
+      heroCycleIndex = (heroCycleIndex + 1) % HERO_PHOTO_SEQUENCE.length;
+      applyHeroPhotoToDom();
+    }, HERO_CYCLE_INTERVAL_MS);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopHeroCycleTimer();
+    } else {
+      syncHeroCycleTimer();
+    }
+  });
 
   function bindHeroSceneControls() {
     document.querySelectorAll('[data-hero-scene]').forEach(btn => {
       btn.addEventListener('click', () => {
-        heroScenePref = btn.dataset.heroScene || 'auto';
-        try { sessionStorage.setItem('snu_hero_scene', heroScenePref); } catch {}
+        const chosen = btn.dataset.heroScene || 'cycle';
+        if (chosen === 'cycle') {
+          if (heroScenePref === 'cycle') {
+            heroCycleIndex = (heroCycleIndex + 1) % HERO_PHOTO_SEQUENCE.length;
+          } else {
+            const curIdx = HERO_PHOTO_SEQUENCE.indexOf(heroScenePref);
+            heroCycleIndex = curIdx >= 0 ? (curIdx + 1) % HERO_PHOTO_SEQUENCE.length : 0;
+          }
+          heroScenePref = 'cycle';
+        } else if (HERO_PHOTO_SEQUENCE.includes(chosen)) {
+          heroScenePref = chosen;
+          heroCycleIndex = HERO_PHOTO_SEQUENCE.indexOf(chosen);
+        }
+        try { sessionStorage.setItem('snu_hero_scene_v31', heroScenePref); } catch {}
         applyHeroPhotoToDom();
+        syncHeroCycleTimer();
       });
     });
   }
@@ -84,12 +144,16 @@
   }
 
   function renderHeroSceneBarHtml() {
+    const activePhoto = resolveActiveHeroPhoto();
     const scenes = isEn
-      ? [['auto', 'Auto'], ['night', 'Night Gate'], ['day', 'Day Gate'], ['aerial', 'Aerial Plaza']]
-      : [['auto', '테마 연동'], ['night', '정문 야경'], ['day', '정문 주간'], ['aerial', '항공 조감']];
+      ? [['cycle', 'Auto Cycle'], ['night', 'Night Gate'], ['day', 'Day Gate'], ['aerial', 'Aerial Plaza']]
+      : [['cycle', '순차 전환'], ['night', '정문 야경'], ['day', '정문 주간'], ['aerial', '항공 조감']];
     return `
-      <div class="hero-scene-bar" role="group" aria-label="${isEn ? 'Campus Photo View' : '서울대 관악캠퍼스 정문 배경 선택'}">
-        ${scenes.map(([val, label]) => `<button type="button" class="hero-scene-btn" data-hero-scene="${val}" aria-pressed="${heroScenePref === val}">${esc(label)}</button>`).join('')}
+      <div class="hero-scene-bar" role="group" aria-label="${isEn ? 'Campus Photo Rotation' : '서울대 관악캠퍼스 정문 사진 전환'}">
+        ${scenes.map(([val, label]) => {
+          const isCurrentSlide = heroScenePref === 'cycle' && val === activePhoto;
+          return `<button type="button" class="hero-scene-btn" data-hero-scene="${val}" aria-pressed="${heroScenePref === val}"${isCurrentSlide ? ' data-current-slide="true"' : ''}>${esc(label)}</button>`;
+        }).join('')}
       </div>
     `;
   }
@@ -98,8 +162,8 @@
     if (!themeToggle) return;
     const isDark = document.documentElement.dataset.theme === 'dark';
     const label = isEn
-      ? (isDark ? 'Switch to light mode (Day Gate)' : 'Switch to dark mode (Night Gate)')
-      : (isDark ? '라이트 모드로 전환 (정문 주간)' : '다크 모드로 전환 (정문 야경)');
+      ? (isDark ? 'Switch to light mode' : 'Switch to dark mode')
+      : (isDark ? '라이트 모드로 전환' : '다크 모드로 전환');
     themeToggle.setAttribute('aria-label', label);
     themeToggle.setAttribute('title', label);
   }
@@ -223,6 +287,7 @@
 
   function renderBoard(archiveMode, params) {
     currentRouteKind = archiveMode ? 'archive' : 'list';
+    document.documentElement.dataset.route = currentRouteKind;
     const notices = (catalog.notices || []).map(n => {
       M.ensureNoticeSchedules(n);
       return I.localizeNotice(n, lang);
@@ -240,7 +305,7 @@
     const closedCount = notices.filter(n => M.getStatus(n).key === 'closed').length;
     const activeSealCount = activeNotices.filter(n => (n.schedules || []).some(s => s.internalDocEnd)).length;
     const pad2 = num => String(num).padStart(2, '0');
-    const initialPhoto = resolveActiveHeroPhoto(currentRouteKind);
+    const initialPhoto = resolveActiveHeroPhoto();
 
     document.title = (archiveMode ? '연도별 공고 보관함' : '연구과제 공모 안내') + ' | 서울대학교 수리과학부';
 
@@ -336,6 +401,7 @@
     `;
 
     bindHeroSceneControls();
+    applyHeroPhotoToDom();
 
     const queryInput = document.getElementById('f-query');
     const clearBtn = document.getElementById('btn-clear-query');
@@ -463,54 +529,56 @@
 
     function renderLedgerTableHtml(items) {
       return `
-        <table class="board-table" aria-label="연구과제 공모 게시판 목록">
-          <thead>
-            <tr>
-              <th class="col-no">${isEn ? 'No.' : '구분'}</th>
-              <th>${isEn ? 'Official Notice Title' : '공문 제목 및 사업유형'}</th>
-              <th class="col-deadline">${isEn ? 'Deadline / Timing' : '신청 기한 · 사전 직인기한'}</th>
-              <th class="col-status">${isEn ? 'Status' : '상태'}</th>
-              <th class="col-files">${isEn ? 'Files' : '첨부'}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${items.map((n, idx) => {
-              const sched = M.getPrimarySchedule(n);
-              const isRolling = Boolean(sched?.rolling || n.rolling || M.getStatus(n).key === 'rolling');
-              const rollingText = isEn ? 'Rolling / Year-round' : (sched?.note || '연중 상시·수시 신청');
-              const dday = (!isRolling && sched) ? M.getDdayBadge(sched.researcherEnd) : null;
-              const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
-              const subInfo = buildNoticeSubInfo(n);
-              const fullTitleText = n.displayFullTitle || n.fullTitle;
-              const shortTitleText = n.displayTitle || n.title;
-              return `<tr>
-                <td class="col-no">${n.pinned ? `<span class="pin-badge">${isEn ? 'PIN' : '주요'}</span>` : (items.length - idx)}</td>
-                <td>
-                  <a class="board-title-link" href="#/notice/${encodeURIComponent(n.id)}">
-                    <div class="board-item-meta">
-                      <span>${n.year}${isEn ? '' : '년도 사업'} · ${esc(n.displayRound || n.round)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span class="board-item-family truncate-1" title="${esc(shortTitleText)}">${esc(shortTitleText)}</span>
-                      ${revisionBadge(n)}
-                    </div>
-                    <div class="board-item-title clamp-2" title="${esc(fullTitleText)}">${titleRevPrefix(n)}${esc(fullTitleText)}</div>
-                    <div class="board-item-sub truncate-1" title="${esc(subInfo)}">${esc(subInfo)}</div>
-                  </a>
-                </td>
-                <td class="col-deadline">
-                  ${isRolling
-                    ? `<div class="deadline-primary"><span>${esc(rollingText)}</span></div>`
-                    : (sched
-                      ? `<div class="deadline-primary"><span>~ ${esc(M.formatShortKst(sched.researcherEnd))}</span>${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}</div>`
-                      : `<span style="color:var(--muted);font-size:var(--text-sm);">${isEn ? 'See notice text' : '본문 일정 확인'}</span>`)}
-                  ${sched?.internalDocEnd ? `<div class="deadline-internal" title="${esc(sched.internalDocLabel || '')}"><span class="truncate-1">사전 직인·공문 ~ ${esc(M.formatShortKst(sched.internalDocEnd))}</span></div>` : ''}
-                </td>
-                <td class="col-status">${statusBadge(n)}</td>
-                <td class="col-files"><span style="font-size:var(--text-sm);color:var(--secondary);font-weight:750;font-variant-numeric:tabular-nums;">${filesCount}${isEn ? '' : '개'}</span></td>
-              </tr>`;
-            }).join('')}
-          </tbody>
-        </table>
+        <div class="ledger-surface">
+          <table class="board-table" aria-label="연구과제 공모 게시판 목록">
+            <thead>
+              <tr>
+                <th class="col-no">${isEn ? 'No.' : '구분'}</th>
+                <th>${isEn ? 'Official Notice Title' : '공문 제목 및 사업유형'}</th>
+                <th class="col-deadline">${isEn ? 'Deadline / Timing' : '신청 기한 · 사전 직인기한'}</th>
+                <th class="col-status">${isEn ? 'Status' : '상태'}</th>
+                <th class="col-files">${isEn ? 'Files' : '첨부'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items.map((n, idx) => {
+                const sched = M.getPrimarySchedule(n);
+                const isRolling = Boolean(sched?.rolling || n.rolling || M.getStatus(n).key === 'rolling');
+                const rollingText = isEn ? 'Rolling / Year-round' : (sched?.note || '연중 상시·수시 신청');
+                const dday = (!isRolling && sched) ? M.getDdayBadge(sched.researcherEnd) : null;
+                const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
+                const subInfo = buildNoticeSubInfo(n);
+                const fullTitleText = n.displayFullTitle || n.fullTitle;
+                const shortTitleText = n.displayTitle || n.title;
+                return `<tr>
+                  <td class="col-no">${n.pinned ? `<span class="pin-badge">${isEn ? 'PIN' : '주요'}</span>` : (items.length - idx)}</td>
+                  <td>
+                    <a class="board-title-link" href="#/notice/${encodeURIComponent(n.id)}">
+                      <div class="board-item-meta">
+                        <span>${n.year}${isEn ? '' : '년도 사업'} · ${esc(n.displayRound || n.round)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span class="board-item-family truncate-1" title="${esc(shortTitleText)}">${esc(shortTitleText)}</span>
+                        ${revisionBadge(n)}
+                      </div>
+                      <div class="board-item-title clamp-2" title="${esc(fullTitleText)}">${titleRevPrefix(n)}${esc(fullTitleText)}</div>
+                      <div class="board-item-sub truncate-1" title="${esc(subInfo)}">${esc(subInfo)}</div>
+                    </a>
+                  </td>
+                  <td class="col-deadline">
+                    ${isRolling
+                      ? `<div class="deadline-primary"><span>${esc(rollingText)}</span></div>`
+                      : (sched
+                        ? `<div class="deadline-primary"><span>~ ${esc(M.formatShortKst(sched.researcherEnd))}</span>${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}</div>`
+                        : `<span style="color:var(--muted);font-size:var(--text-sm);">${isEn ? 'See notice text' : '본문 일정 확인'}</span>`)}
+                    ${sched?.internalDocEnd ? `<div class="deadline-internal" title="${esc(sched.internalDocLabel || '')}"><span class="truncate-1">사전 직인·공문 ~ ${esc(M.formatShortKst(sched.internalDocEnd))}</span></div>` : ''}
+                  </td>
+                  <td class="col-status">${statusBadge(n)}</td>
+                  <td class="col-files"><span style="font-size:var(--text-sm);color:var(--secondary);font-weight:750;font-variant-numeric:tabular-nums;">${filesCount}${isEn ? '' : '개'}</span></td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
       `;
     }
 
@@ -663,6 +731,9 @@
 
   function renderDetail(id) {
     currentRouteKind = 'detail';
+    document.documentElement.dataset.route = currentRouteKind;
+    applyHeroPhotoToDom();
+
     const rawNotice = (catalog.notices || []).find(item => item.id === id);
     if (!rawNotice) {
       main.innerHTML = `<div class="container portal-body"><div class="empty-box"><h1>공고를 찾을 수 없습니다</h1><p>목록에서 다시 선택해 주세요.</p><a class="btn btn-primary" href="#/">공모 게시판으로 이동</a></div></div>`;
@@ -846,42 +917,44 @@
 
         <div class="portal-grid">
           <div class="workspace-region">
-            <header class="detail-head">
-              <div class="detail-kicker">${esc([...new Set(detailKickerParts)].join(' · '))}</div>
-              <h1 class="detail-title">${sortedRevs.length ? `<span class="title-rev-tag">${isEn ? `[Amended #${sortedRevs[0].revNumber}]` : `[수정공고 ${sortedRevs[0].revNumber}차]`}</span> ` : ''}${esc(n.displayFullTitle || n.fullTitle)}</h1>
-            </header>
+            <div class="detail-intro-surface">
+              <header class="detail-head">
+                <div class="detail-kicker">${esc([...new Set(detailKickerParts)].join(' · '))}</div>
+                <h1 class="detail-title">${sortedRevs.length ? `<span class="title-rev-tag">${isEn ? `[Amended #${sortedRevs[0].revNumber}]` : `[수정공고 ${sortedRevs[0].revNumber}차]`}</span> ` : ''}${esc(n.displayFullTitle || n.fullTitle)}</h1>
+              </header>
 
-            <section class="spec-strip" aria-label="핵심 신청 일정 요약">
-              <div class="spec-item">
-                <span class="spec-label">${isEn ? 'Status & Program Year' : '접수 상태 · 사업연도'}</span>
-                <span class="spec-value" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  ${statusBadge(n)}
-                  ${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}
-                  ${sortedRevs.length ? `<span class="badge-revised">수정공고 ${sortedRevs[0].revNumber}차</span>` : ''}
-                  <span style="font-size:var(--text-sm);color:var(--secondary);font-weight:650;">${n.year}${isEn ? '' : '년도'} · ${esc(n.displayRound || n.round)}</span>
-                </span>
-              </div>
-              <div class="spec-item">
-                <span class="spec-label">${isRolling ? (isEn ? 'Application Timing' : '신청·제출 시기') : (isEn ? 'Researcher Deadline' : '연구책임자 신청·제출 기한')}</span>
-                <span class="spec-value">${researcherRangeText}</span>
-              </div>
-              ${sched?.internalDocEnd ? `
-                <div class="spec-item spec-item-highlight">
-                  <span class="spec-label">★ ${esc(sched.internalDocLabel || '사전 서류·공문 제출 기한')}</span>
-                  <span class="spec-value">~ ${esc(M.formatKst(sched.internalDocEnd))}</span>
-                </div>
-              ` : (isRolling ? `
+              <section class="spec-strip" aria-label="핵심 신청 일정 요약">
                 <div class="spec-item">
-                  <span class="spec-label">${isEn ? 'Administering Office' : '주관 부서 · 시행일'}</span>
-                  <span class="spec-value">${esc(n.displayAgency || n.agency || '서울대학교')}${sched?.effectiveDate ? `<br><span style="font-size:var(--text-sm);color:var(--secondary);font-weight:650;">${esc(sched.effectiveDate.replace(/-/g, '.'))}. 시행</span>` : ''}</span>
+                  <span class="spec-label">${isEn ? 'Status & Program Year' : '접수 상태 · 사업연도'}</span>
+                  <span class="spec-value" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    ${statusBadge(n)}
+                    ${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}
+                    ${sortedRevs.length ? `<span class="badge-revised">수정공고 ${sortedRevs[0].revNumber}차</span>` : ''}
+                    <span style="font-size:var(--text-sm);color:var(--secondary);font-weight:650;">${n.year}${isEn ? '' : '년도'} · ${esc(n.displayRound || n.round)}</span>
+                  </span>
                 </div>
-              ` : `
                 <div class="spec-item">
-                  <span class="spec-label">${isEn ? 'Institutional Approval' : '주관연구기관 검토·승인 마감'}</span>
-                  <span class="spec-value">${sched?.institutionEnd ? `~ ${esc(M.formatKst(sched.institutionEnd))}` : '본문 참조'}</span>
+                  <span class="spec-label">${isRolling ? (isEn ? 'Application Timing' : '신청·제출 시기') : (isEn ? 'Researcher Deadline' : '연구책임자 신청·제출 기한')}</span>
+                  <span class="spec-value">${researcherRangeText}</span>
                 </div>
-              `)}
-            </section>
+                ${sched?.internalDocEnd ? `
+                  <div class="spec-item spec-item-highlight">
+                    <span class="spec-label">★ ${esc(sched.internalDocLabel || '사전 서류·공문 제출 기한')}</span>
+                    <span class="spec-value">~ ${esc(M.formatKst(sched.internalDocEnd))}</span>
+                  </div>
+                ` : (isRolling ? `
+                  <div class="spec-item">
+                    <span class="spec-label">${isEn ? 'Administering Office' : '주관 부서 · 시행일'}</span>
+                    <span class="spec-value">${esc(n.displayAgency || n.agency || '서울대학교')}${sched?.effectiveDate ? `<br><span style="font-size:var(--text-sm);color:var(--secondary);font-weight:650;">${esc(sched.effectiveDate.replace(/-/g, '.'))}. 시행</span>` : ''}</span>
+                  </div>
+                ` : `
+                  <div class="spec-item">
+                    <span class="spec-label">${isEn ? 'Institutional Approval' : '주관연구기관 검토·승인 마감'}</span>
+                    <span class="spec-value">${sched?.institutionEnd ? `~ ${esc(M.formatKst(sched.institutionEnd))}` : '본문 참조'}</span>
+                  </div>
+                `)}
+              </section>
+            </div>
 
             ${revisionSection}
 
@@ -951,12 +1024,13 @@
 
   function renderGuide() {
     currentRouteKind = 'guide';
-    const initialPhoto = resolveActiveHeroPhoto(currentRouteKind);
+    document.documentElement.dataset.route = currentRouteKind;
+    const initialPhoto = resolveActiveHeroPhoto();
     document.title = '신청·직인 절차 안내 | 서울대학교 수리과학부';
     main.innerHTML = `
       <section class="hero-wrap">
         <div class="container">
-          <div class="hero-showcase" data-active-photo="${esc(initialPhoto)}" style="min-height:276px;">
+          <div class="hero-showcase" data-active-photo="${esc(initialPhoto)}" style="min-height:212px;">
             ${renderHeroPhotoStackHtml()}
             <div class="hero-topbar">
               <div class="hero-glass-tag"><span>서울대학교 수리과학부 연구지원 실무 가이드</span></div>
@@ -1011,6 +1085,7 @@
       </div>
     `;
     bindHeroSceneControls();
+    applyHeroPhotoToDom();
   }
 
   function route(preserveScroll = false) {
@@ -1038,6 +1113,7 @@
       else el.removeAttribute('aria-current');
     });
 
+    syncHeroCycleTimer();
     if (!preserveScroll) window.scrollTo(0, 0);
   }
 
