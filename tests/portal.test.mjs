@@ -450,9 +450,9 @@ test('6. Revision/amendment diff extraction, inline <del>/<ins> rendering, and r
   assert.equal(foundByRevision.length, 1);
 });
 
-test('7. Inline/merged-table schedule bug fix, active-only filtering (hides closed calls), and 3-way Git merge', async () => {
+test('7. Inline/merged-table/rolling schedule support, active-only filtering (hides closed calls), and 3-way Git merge', async () => {
   const catalog = M.parseCatalogScript(await readFile(join(rootDir, 'dist/data/notices.js'), 'utf8'));
-  const now = new Date('2026-12-29T14:20:00+09:00');
+  const now = new Date('2026-12-29T16:00:00+09:00');
 
   // 7a. 2027년 우수 대학원생 융복합 자율연구 지원 신청 안내 -> classified in 2027년도 & closed!
   const gradNotice = catalog.notices.find(n => n.id === '2027-notice-cqx9l9');
@@ -463,12 +463,36 @@ test('7. Inline/merged-table schedule bug fix, active-only filtering (hides clos
   assert.equal(gradNotice.schedules[0].researcherEnd, '2026-12-02T23:59:00+09:00');
   assert.equal(M.getStatus(gradNotice, now).key, 'closed');
 
-  // Even if schedules array were empty or year stored as 2026 at runtime, ensureNoticeSchedules normalizes year=2027 & status=closed
   const runtimeGradClone = { ...structuredClone(gradNotice), year: 2026, schedules: [] };
   assert.equal(M.getStatus(runtimeGradClone, now).key, 'closed');
   assert.equal(runtimeGradClone.year, 2027);
 
-  // 7b. 기초연구실 (merged HTML table "나. 신청기간" + inline seal deadline "2027. 3. 2.(화)11:00 까지") -> upcoming (active)!
+  // 7b. 대형 연구과제 유치 지원 사업 -> clean title (no 수신자 참조), clean body tail (no sign-off/receiver footer), rolling ('상시 신청')!
+  const largeGrant = catalog.notices.find(n => n.id === '2026-notice-998tw8');
+  assert.ok(largeGrant, '2026-notice-998tw8 exists');
+  assert.equal(largeGrant.year, 2027);
+  assert.equal(largeGrant.fullTitle, '2027년도「대형 연구과제 유치 지원 사업」시행 안내');
+  assert.equal(largeGrant.title, '대형 연구과제 유치 지원 사업');
+  assert.equal(largeGrant.family, '대형과제 유치지원');
+  assert.equal(largeGrant.agency, '서울대학교 연구정책과');
+  assert.ok(!largeGrant.fullTitle.includes('수신자 참조'), 'stripped 수신자 참조 from title');
+  assert.ok(!largeGrant.bodyMarkdown.includes('서울대학교자연과학대학장'), 'stripped sign-off footer from body');
+  assert.ok(!largeGrant.bodyMarkdown.includes('수신자 각 학부(과)장'), 'stripped recipient footer from body');
+  assert.ok(largeGrant.bodyMarkdown.trim().endsWith('끝.'), 'body ends cleanly at 끝.');
+  assert.equal(M.getStatus(largeGrant, now).key, 'rolling');
+  assert.equal(M.getStatus(largeGrant, now).label, '상시 신청');
+  assert.equal(M.isNoticeActive(largeGrant, now), true);
+
+  // Verify automatic rolling & title/footer cleanup on raw future uploads too
+  assert.equal(G.cleanGongmunTitle('수신자 참조2027년도「대형 연구과제 유치 지원 사업」시행 안내'), '2027년도「대형 연구과제 유치 지원 사업」시행 안내');
+  assert.equal(G.shortenFamilyLabel('수신자 참조2027년도「대형 연구과제 유치 지원 사업」시행 안내'), '대형과제 유치지원');
+  const rawBodyWithFooter = `${largeGrant.bodyMarkdown}\n서울대학교자연과학대학장\n수신자 각 학부(과)장, 연구소, 바이러스연구소장 2026.12.28.`;
+  assert.ok(!G.stripTrailingAdminFooter(rawBodyWithFooter).includes('서울대학교자연과학대학장'));
+  const autoRollingScheds = G.extractSchedulesFromText(largeGrant.bodyMarkdown, largeGrant.title);
+  assert.equal(autoRollingScheds.length, 1);
+  assert.equal(autoRollingScheds[0].rolling, true);
+
+  // 7c. 기초연구실 (merged HTML table "나. 신청기간" + inline seal deadline "2027. 3. 2.(화)11:00 까지") -> upcoming (active)!
   const brlNotice = catalog.notices.find(n => n.id === '2026-notice-q40dpy');
   assert.ok(brlNotice, '2026-notice-q40dpy exists');
   assert.equal(brlNotice.year, 2027);
@@ -478,31 +502,42 @@ test('7. Inline/merged-table schedule bug fix, active-only filtering (hides clos
   assert.equal(M.getStatus(brlNotice, now).key, 'upcoming');
   assert.equal(M.isNoticeActive(brlNotice, now), true);
 
-  // 7c. Default active filter hides all 6 closed notices and shows only valid active notices
+  // 7d. Default active filter hides all 6 closed notices and shows only the 2 valid active notices (rolling + upcoming)
   const activeOnly = M.filterNotices(catalog.notices, { status: 'active' }, now);
-  assert.deepEqual(activeOnly.map(n => n.id), ['2026-notice-q40dpy']);
+  assert.deepEqual(activeOnly.map(n => n.id), ['2026-notice-998tw8', '2026-notice-q40dpy']);
+  const rollingOnly = M.filterNotices(catalog.notices, { status: 'rolling' }, now);
+  assert.deepEqual(rollingOnly.map(n => n.id), ['2026-notice-998tw8']);
 
-  // 7d. 3-way Git catalog merge preserves deletions, normalizes 2027년 year, and hydrates remote notices
+  // 7e. 3-way Git catalog merge preserves deletions, normalizes 2027년 year, and hydrates remote notices
   const merged = mergeCatalogThreeWay(
     { notices: [{ id: 'dup-deleted' }, { id: 'kept-1' }] },
     { notices: [{ id: 'kept-1', year: 2027, updatedAt: '2026-12-29T05:00:00Z', schedules: [{ researcherEnd: '2027-03-09T13:00:00+09:00' }] }] },
-    { notices: [{ id: 'new-remote', year: 2026, fullTitle: '2027년 신규 대학원 지원 안내', bodyMarkdown: '나. 제출기한: 2027. 4. 10.(금)까지', schedules: [] }, { id: 'kept-1', updatedAt: '2026-12-28T01:00:00Z', schedules: [] }] },
+    { notices: [{ id: 'new-remote', year: 2026, fullTitle: '수신자 참조2027년 신규 대학원 지원 안내', bodyMarkdown: '나. 제출기한: 2027. 4. 10.(금)까지\n서울대학교자연과학대학장', schedules: [] }, { id: 'kept-1', updatedAt: '2026-12-28T01:00:00Z', schedules: [] }] },
     G
   );
   assert.deepEqual(merged.notices.map(n => n.id), ['kept-1', 'new-remote']);
   assert.equal(merged.notices[1].year, 2027);
+  assert.equal(merged.notices[1].fullTitle, '2027년 신규 대학원 지원 안내');
+  assert.ok(!merged.notices[1].bodyMarkdown.includes('서울대학교자연과학대학장'));
   assert.equal(merged.notices[1].schedules[0].researcherEnd, '2027-04-10T23:59:00+09:00');
 });
 
-test('8. UI/UX v2.9 design system contract: 3 SNU Gate photos (day/night/aerial), photo scrims, asymmetric bento, year chapters, WCAG AA & >=44px touch targets', async () => {
+test('8. UI/UX v3.0 design contract: removed administrative dochead in notice posts, rolling badge, 3 SNU Gate photos, WCAG AA & >=44px touch targets', async () => {
   const indexHtml = await readFile(join(rootDir, 'dist/index.html'), 'utf8');
   const stylesCss = await readFile(join(rootDir, 'dist/assets/styles.css'), 'utf8');
   const appJs = await readFile(join(rootDir, 'dist/assets/app.js'), 'utf8');
+  const adminMjs = await readFile(join(rootDir, 'dist/assets/admin.mjs'), 'utf8');
 
   for (const photoName of ['snu-gate-day.jpg', 'snu-gate-night.jpg', 'snu-gate-aerial.jpg']) {
     assert.equal(existsSync(join(rootDir, 'dist/assets', photoName)), true, `${photoName} exists in dist/assets`);
     assert.ok(appJs.includes(`assets/${photoName}`), `${photoName} referenced in app.js`);
   }
+
+  // Unnecessary administrative routing header (공문 두문: 수신·경유·시행·제목 박스) removed from researcher notice detail & live preview
+  assert.ok(!appJs.includes('gongmun-dochead'), 'removed gongmun-dochead administrative routing block from researcher notice detail');
+  assert.ok(!adminMjs.includes('gongmun-dochead'), 'removed gongmun-dochead from admin live preview to match researcher post');
+  assert.ok(appJs.includes('class="detail-head"') && appJs.includes('class="detail-title"'), 'renders clean editorial detail-head h1');
+  assert.ok(stylesCss.includes('.badge-rolling'), 'rolling status badge styled for light & dark themes');
 
   assert.ok(indexHtml.includes('data-theme="dark"'), 'dark mode UI active on initial paint');
   assert.ok(indexHtml.includes('class="ambient-mesh"') && stylesCss.includes('.ambient-mesh'), 'aurora gradient mesh layer active');

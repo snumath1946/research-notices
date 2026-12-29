@@ -304,8 +304,9 @@
                 </div>
                 <select class="control-select" id="f-status" aria-label="접수 상태">
                   ${[
-                    ['active', isEn ? 'Valid Only (Open / Upcoming)' : '유효 공모만 (접수 중·예정)'],
+                    ['active', isEn ? 'Valid Only (Open / Upcoming / Rolling)' : '유효 공모만 (접수 중·예정·상시)'],
                     ['open', isEn ? 'Open Now' : '접수 중'],
+                    ['rolling', isEn ? 'Rolling / Year-Round' : '상시 신청'],
                     ['upcoming', isEn ? 'Upcoming' : '접수 예정'],
                     ['internal-doc', isEn ? 'Prior Seal Required' : '사전 직인·공문 대상'],
                     ['all', isEn ? 'All (Include Closed)' : '전체 상태 (마감 포함)'],
@@ -377,15 +378,22 @@
       return `<span class="title-rev-tag">${isEn ? `[Amended #${revNum}]` : `[수정공고 ${revNum}차]`}</span> `;
     };
 
+    const buildNoticeSubInfo = n => {
+      const parts = [n.displayProgram || n.program, ...(n.types || []), n.displayAgency || n.agency].filter(Boolean);
+      return [...new Set(parts)].join(' · ');
+    };
+
     function renderBentoCardsHtml(items) {
       return `<div class="bento-grid">${items.map((n, idx) => {
         const sched = M.getPrimarySchedule(n);
-        const dday = sched ? M.getDdayBadge(sched.researcherEnd) : null;
+        const isRolling = Boolean(sched?.rolling || n.rolling || M.getStatus(n).key === 'rolling');
+        const rollingText = isEn ? 'Rolling / Year-round application' : (sched?.note || '연중 상시·수시 신청');
+        const dday = (!isRolling && sched) ? M.getDdayBadge(sched.researcherEnd) : null;
         const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
         const isActive = M.isNoticeActive(n);
         const isFeatured = idx === 0 && isActive;
         const fullTitleText = n.displayFullTitle || n.fullTitle;
-        const subInfo = [n.displayProgram || n.program, ...(n.types || []), n.docHeader?.execNumber].filter(Boolean).join(' · ');
+        const subInfo = buildNoticeSubInfo(n);
 
         if (isFeatured) {
           return `<a class="bento-card bento-card-featured" href="#/notice/${encodeURIComponent(n.id)}">
@@ -412,9 +420,11 @@
                   </div>
                 ` : ''}
                 <div class="bento-time-row">
-                  <span class="bento-time-label">${isEn ? 'Researcher IRIS Deadline' : '연구책임자 신청·제출 마감'}</span>
+                  <span class="bento-time-label">${isRolling ? (isEn ? 'Application Timing' : '신청·제출 시기') : (isEn ? 'Researcher IRIS Deadline' : '연구책임자 신청·제출 마감')}</span>
                   <span class="bento-time-val">
-                    <span>${sched ? `${sched.researcherStart ? esc(M.formatShortKst(sched.researcherStart).slice(5)) + ' ~ ' : '~ '}${esc(M.formatShortKst(sched.researcherEnd))}` : (isEn ? 'See notice' : '본문 확인')}</span>
+                    <span>${isRolling
+                      ? esc(rollingText)
+                      : (sched ? `${sched.researcherStart ? esc(M.formatShortKst(sched.researcherStart).slice(5)) + ' ~ ' : '~ '}${esc(M.formatShortKst(sched.researcherEnd))}` : (isEn ? 'See notice' : '본문 확인'))}</span>
                   </span>
                 </div>
               </div>
@@ -438,7 +448,9 @@
           <div class="bento-card-foot">
             <div style="min-width:0;">
               <div class="deadline-primary">
-                <span>${isEn ? 'Deadline:' : '마감:'} ${sched ? esc(M.formatShortKst(sched.researcherEnd)) : (isEn ? 'See notice' : '본문 확인')}</span>
+                <span>${isRolling
+                  ? esc(rollingText)
+                  : `${isEn ? 'Deadline:' : '마감:'} ${sched ? esc(M.formatShortKst(sched.researcherEnd)) : (isEn ? 'See notice' : '본문 확인')}`}</span>
                 ${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}
               </div>
               ${sched?.internalDocEnd ? `<div class="deadline-internal" title="${esc(sched.internalDocLabel || '')}"><span class="truncate-1">사전 직인·공문 ~ ${esc(M.formatShortKst(sched.internalDocEnd))}</span></div>` : ''}
@@ -456,7 +468,7 @@
             <tr>
               <th class="col-no">${isEn ? 'No.' : '구분'}</th>
               <th>${isEn ? 'Official Notice Title' : '공문 제목 및 사업유형'}</th>
-              <th class="col-deadline">${isEn ? 'IRIS / Prior Seal Deadline' : '연구자 마감 · 사전 직인기한'}</th>
+              <th class="col-deadline">${isEn ? 'Deadline / Timing' : '신청 기한 · 사전 직인기한'}</th>
               <th class="col-status">${isEn ? 'Status' : '상태'}</th>
               <th class="col-files">${isEn ? 'Files' : '첨부'}</th>
             </tr>
@@ -464,9 +476,11 @@
           <tbody>
             ${items.map((n, idx) => {
               const sched = M.getPrimarySchedule(n);
-              const dday = sched ? M.getDdayBadge(sched.researcherEnd) : null;
+              const isRolling = Boolean(sched?.rolling || n.rolling || M.getStatus(n).key === 'rolling');
+              const rollingText = isEn ? 'Rolling / Year-round' : (sched?.note || '연중 상시·수시 신청');
+              const dday = (!isRolling && sched) ? M.getDdayBadge(sched.researcherEnd) : null;
               const filesCount = (n.attachments || []).filter(a => M.getAttachmentHref(a) && a.status !== 'superseded').length;
-              const subInfo = [n.displayProgram || n.program, ...(n.types || []), n.docHeader?.execNumber].filter(Boolean).join(' · ');
+              const subInfo = buildNoticeSubInfo(n);
               const fullTitleText = n.displayFullTitle || n.fullTitle;
               const shortTitleText = n.displayTitle || n.title;
               return `<tr>
@@ -484,9 +498,11 @@
                   </a>
                 </td>
                 <td class="col-deadline">
-                  ${sched
-                    ? `<div class="deadline-primary"><span>~ ${esc(M.formatShortKst(sched.researcherEnd))}</span>${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}</div>`
-                    : `<span style="color:var(--muted);font-size:var(--text-sm);">${isEn ? 'See notice text' : '본문 일정 확인'}</span>`}
+                  ${isRolling
+                    ? `<div class="deadline-primary"><span>${esc(rollingText)}</span></div>`
+                    : (sched
+                      ? `<div class="deadline-primary"><span>~ ${esc(M.formatShortKst(sched.researcherEnd))}</span>${dday && !dday.closed ? `<span class="dday${dday.urgent ? ' dday-urgent' : ''}">${esc(dday.text)}</span>` : ''}</div>`
+                      : `<span style="color:var(--muted);font-size:var(--text-sm);">${isEn ? 'See notice text' : '본문 일정 확인'}</span>`)}
                   ${sched?.internalDocEnd ? `<div class="deadline-internal" title="${esc(sched.internalDocLabel || '')}"><span class="truncate-1">사전 직인·공문 ~ ${esc(M.formatShortKst(sched.internalDocEnd))}</span></div>` : ''}
                 </td>
                 <td class="col-status">${statusBadge(n)}</td>
@@ -657,10 +673,10 @@
     document.title = `${n.displayTitle || n.title} | 서울대학교 수리과학부`;
 
     const sched = M.getPrimarySchedule(n);
-    const dday = sched ? M.getDdayBadge(sched.researcherEnd) : null;
-    const icsData = M.buildIcsCalendar(n);
+    const isRolling = Boolean(sched?.rolling || n.rolling || M.getStatus(n).key === 'rolling');
+    const dday = (!isRolling && sched) ? M.getDdayBadge(sched.researcherEnd) : null;
+    const icsData = isRolling ? null : M.buildIcsCalendar(n);
     const bodySource = n.bodyMarkdown || n.bodyText || '';
-    const hdr = n.docHeader || {};
 
     const mdParser = typeof window.markdownit === 'function' ? window.markdownit({ html: false, breaks: true, linkify: true }) : null;
     const renderSupplementalMd = txt => mdParser ? mdParser.render(String(txt || '')) : `<pre>${esc(txt)}</pre>`;
@@ -757,17 +773,6 @@
     const gongmunSheetHtml = `
       <article class="gongmun-paper" id="gongmun-sheet" data-font="${esc(paperFont)}" data-size="${esc(paperSize)}" lang="ko">
         ${sortedRevs.length ? `<div class="gongmun-revised-ribbon"><span>※ 아래는 당초 접수된 원본 공문입니다. 변경된 사항은 위 <strong>[${sortedRevs[0].revNumber}차 수정공고 · 변경 전/후 대비표]</strong>를 우선 확인해 주세요.</span></div>` : ''}
-        <header class="gongmun-dochead">
-          <div class="gongmun-dochead-org">${esc(hdr.senderDept ? `서울대학교 ${hdr.senderDept}` : '서울대학교 자연과학대학 · 수리과학부')}</div>
-          <dl class="gongmun-dochead-grid">
-            <dt>수 신</dt>
-            <dd>${esc(hdr.receiver || '전체학부(과) · 수리과학부 연구자')}</dd>
-            ${hdr.via || n.via ? `<dt>경 유</dt><dd>${esc(n.via)}</dd>` : ''}
-            ${hdr.execNumber ? `<dt>시 행</dt><dd>${esc(hdr.execNumber)}</dd>` : ''}
-            <dt>제 목</dt>
-            <dd class="gongmun-dochead-title">${sortedRevs.length ? `<span class="title-rev-tag">[수정공고 ${sortedRevs[0].revNumber}차]</span> ` : ''}${esc(n.fullTitle)}</dd>
-          </dl>
-        </header>
         ${G.renderGongmunHtml(bodySource)}
       </article>
     `;
@@ -801,11 +806,19 @@
       </li>`;
     };
 
-    const researcherRangeText = sched
-      ? (sched.researcherStart
-        ? `${esc(M.formatKst(sched.researcherStart, false))} ~<br>${esc(M.formatKst(sched.researcherEnd))}`
-        : `~ ${esc(M.formatKst(sched.researcherEnd))}`)
-      : '본문 신청기간 참조';
+    const researcherRangeText = isRolling
+      ? esc(isEn ? 'Rolling / Year-round application' : (sched?.note || '연중 상시·수시 신청'))
+      : (sched
+        ? (sched.researcherStart
+          ? `${esc(M.formatKst(sched.researcherStart, false))} ~<br>${esc(M.formatKst(sched.researcherEnd))}`
+          : `~ ${esc(M.formatKst(sched.researcherEnd))}`)
+        : '본문 신청기간 참조');
+
+    const detailKickerParts = [
+      `${n.year}${isEn ? '' : '년도 사업'}`,
+      n.displayProgram || n.program,
+      n.displayAgency || n.agency
+    ].filter(Boolean);
 
     main.innerHTML = `
       <div class="container portal-body">
@@ -833,6 +846,11 @@
 
         <div class="portal-grid">
           <div class="workspace-region">
+            <header class="detail-head">
+              <div class="detail-kicker">${esc([...new Set(detailKickerParts)].join(' · '))}</div>
+              <h1 class="detail-title">${sortedRevs.length ? `<span class="title-rev-tag">${isEn ? `[Amended #${sortedRevs[0].revNumber}]` : `[수정공고 ${sortedRevs[0].revNumber}차]`}</span> ` : ''}${esc(n.displayFullTitle || n.fullTitle)}</h1>
+            </header>
+
             <section class="spec-strip" aria-label="핵심 신청 일정 요약">
               <div class="spec-item">
                 <span class="spec-label">${isEn ? 'Status & Program Year' : '접수 상태 · 사업연도'}</span>
@@ -844,7 +862,7 @@
                 </span>
               </div>
               <div class="spec-item">
-                <span class="spec-label">${isEn ? 'Researcher Deadline' : '연구책임자 신청·제출 기한'}</span>
+                <span class="spec-label">${isRolling ? (isEn ? 'Application Timing' : '신청·제출 시기') : (isEn ? 'Researcher Deadline' : '연구책임자 신청·제출 기한')}</span>
                 <span class="spec-value">${researcherRangeText}</span>
               </div>
               ${sched?.internalDocEnd ? `
@@ -852,12 +870,17 @@
                   <span class="spec-label">★ ${esc(sched.internalDocLabel || '사전 서류·공문 제출 기한')}</span>
                   <span class="spec-value">~ ${esc(M.formatKst(sched.internalDocEnd))}</span>
                 </div>
+              ` : (isRolling ? `
+                <div class="spec-item">
+                  <span class="spec-label">${isEn ? 'Administering Office' : '주관 부서 · 시행일'}</span>
+                  <span class="spec-value">${esc(n.displayAgency || n.agency || '서울대학교')}${sched?.effectiveDate ? `<br><span style="font-size:var(--text-sm);color:var(--secondary);font-weight:650;">${esc(sched.effectiveDate.replace(/-/g, '.'))}. 시행</span>` : ''}</span>
+                </div>
               ` : `
                 <div class="spec-item">
                   <span class="spec-label">${isEn ? 'Institutional Approval' : '주관연구기관 검토·승인 마감'}</span>
                   <span class="spec-value">${sched?.institutionEnd ? `~ ${esc(M.formatKst(sched.institutionEnd))}` : '본문 참조'}</span>
                 </div>
-              `}
+              `)}
             </section>
 
             ${revisionSection}

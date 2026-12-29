@@ -61,12 +61,22 @@ const MIME_TYPES = {
 
 async function loadCatalog() {
   await mkdir(STORAGE_DIR, { recursive: true });
-  if (existsSync(CATALOG_JSON_PATH)) {
+  const hasStorage = existsSync(CATALOG_JSON_PATH);
+  const hasDist = existsSync(DIST_NOTICES_JS_PATH);
+  if (hasStorage && hasDist) {
+    const [stStorage, stDist] = await Promise.all([stat(CATALOG_JSON_PATH), stat(DIST_NOTICES_JS_PATH)]);
+    if (stDist.mtimeMs > stStorage.mtimeMs + 500) {
+      const parsed = M.parseCatalogScript(await readFile(DIST_NOTICES_JS_PATH, 'utf8'));
+      await writeFile(CATALOG_JSON_PATH, JSON.stringify(parsed, null, 2) + '\n', 'utf8');
+      return parsed;
+    }
+  }
+  if (hasStorage) {
     return JSON.parse(await readFile(CATALOG_JSON_PATH, 'utf8'));
   }
-  if (existsSync(DIST_NOTICES_JS_PATH)) {
+  if (hasDist) {
     const parsed = M.parseCatalogScript(await readFile(DIST_NOTICES_JS_PATH, 'utf8'));
-    await writeFile(CATALOG_JSON_PATH, JSON.stringify(parsed, null, 2), 'utf8');
+    await writeFile(CATALOG_JSON_PATH, JSON.stringify(parsed, null, 2) + '\n', 'utf8');
     return parsed;
   }
   return {

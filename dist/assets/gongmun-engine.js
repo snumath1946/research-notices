@@ -5,10 +5,60 @@
 (function (root) {
   'use strict';
 
-  const SCHEMA = 'snu-gongmun-notice/v2.2';
+  const SCHEMA = 'snu-gongmun-notice/v2.3';
   const MAX_TEXT = 600000;
 
-  const STATIONERY_NOISE = /^(?:개교\s*\d+주년|무한한\s*상상.*새로운\s*미래|VERI\s*LUX|TAS\s*MEA|\(경유\)|수신|제목|\(TITLE\))$/i;
+  const STATIONERY_NOISE = /^(?:개교\s*\d+주년|무한한\s*상상.*새로운\s*미래|VERI\s*LUX|TAS\s*MEA|\(?\s*경\s*유\s*\)?|수신|수신자|제목|\(TITLE\))$/i;
+
+  function cleanGongmunTitle(raw) {
+    let t = String(raw || '').replace(/\s+/g, ' ').trim();
+    t = t
+      .replace(/^(?:수신자?\s*[:：]?\s*수신자\s*참조\s*|수신자\s*참조\s*|\(?\s*경\s*유\s*\)?\s*|제목\s*[:：]?\s*)+/i, '')
+      .replace(/\s*제목\s*$/, '')
+      .replace(/\(TITLE\)/gi, '')
+      .trim();
+    return normalizeTypeOrderInText(t.replace(/사업신규/g, '사업 ').replace(/\s{2,}/g, ' ').trim());
+  }
+
+  function isTrailingAdminFooterLine(line) {
+    const t = stripTags(line).replace(/\s+/g, ' ').trim();
+    if (!t) return false;
+    const noSpace = t.replace(/\s+/g, '');
+    // University / college / institute head sign-off line (e.g. "서울대학교자연과학대학장", "서울대학교 산학협력단장")
+    if (/^(?:서울대학교)?(?:자연과학대학장|산학협력단장|총장|연구처장|연구부총장|대학원장|학부대학장|[가-힣]{2,12}대학장|[가-힣]{2,12}원장|[가-힣]{2,12}학부\(과\)장|[가-힣]{2,14}연구소장)(?:\[?직인생략\]?)?$/.test(noSpace)) {
+      return true;
+    }
+    // Recipient block at bottom (e.g. "수신자 각 학부(과)장, 연구소, 바이러스연구소장 2026.12.28.")
+    if (/^수신자\s+\S+/.test(t) && !/안내하여\s*주시기/.test(t)) {
+      return true;
+    }
+    // Approval / collaborator / execution / address / disclosure footer lines
+    if (/^(?:협조자|결재)\b/.test(t)) return true;
+    if (/(?:전결\s*\d{2,4}[./-]\s*\d{1,2}|\b전결\b)/.test(t) && /(?:담당|주무관|팀장|과장|실장|학장|행정실장)/.test(t)) return true;
+    if (/^시행\s+[가-힣A-Za-z0-9·()]+\s*-\s*\d+/.test(t)) return true;
+    if (/^(?:우\s*\d{5}|\(\d{5}\)|08826)\s*서울/.test(t)) return true;
+    if (/^(?:전화|전송|\/)\s*0\d{1,2}-\d{3,4}-\d{4}/.test(t)) return true;
+    if (/\/\s*(?:공개|비공개|부분공개)\s*$/.test(t)) return true;
+    return false;
+  }
+
+  function stripTrailingAdminFooter(rawText) {
+    const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+    while (lines.length > 0) {
+      const last = lines[lines.length - 1].trim();
+      if (!last) {
+        lines.pop();
+        continue;
+      }
+      if (/<\/table>\s*$/i.test(last)) break;
+      if (isTrailingAdminFooterLine(last)) {
+        lines.pop();
+        continue;
+      }
+      break;
+    }
+    return lines.join('\n').trim();
+  }
 
   const ITEM_START_RE = /^(?:[1-9]\d*\.\s|[가-하]\.\s|[1-9]\d*\)\s|[가-하]\)\s|\([1-9]\d*\)\s|\([가-하]\)\s|[①-⑳]|▪|■|□|○|◦|❍|-\s|―\s|※|붙임(?:\s|[1-9]|[:：]|$))/;
   const PHONE_CELL_RE = /^0\d{1,2}-\d{3,4}-\d{4}$/;
@@ -959,7 +1009,55 @@
       }
     }
 
-    if (!researcherStart && !researcherEnd) return [];
+    if (!researcherStart && !researcherEnd) {
+      // Detect rolling / year-round open programs (e.g. "신청시기: 수시 / 과제접수 전 / 사업접수 마감 최소 2주 전")
+      let hasRollingTimingCol = false;
+      let hasRollingKeyword = false;
+      let minAdvanceNote = '';
+      let effectiveDate = '';
+
+      for (const item of items) {
+        if (item.type === 'text') {
+          const plain = stripTags(item.text).trim();
+          const effMatch = plain.match(/시행일\s*[:：]?\s*(20\d{2})\s*[.년/-]\s*(\d{1,2})\s*[.월/-]\s*(\d{1,2})/);
+          if (effMatch && !effectiveDate) {
+            effectiveDate = `${effMatch[1]}-${String(effMatch[2]).padStart(2, '0')}-${String(effMatch[3]).padStart(2, '0')}`;
+          }
+          if (/(?:신청|접수)\s*(?:기간|시기|기한)\s*[:：]?\s*(?:연중\s*)?(?:상시|수시)|연중\s*(?:상시|수시)\s*(?:신청|접수)/.test(plain)) {
+            hasRollingKeyword = true;
+          }
+        } else if (item.type === 'table') {
+          const rows = item.table.cells || [];
+          if (!rows.length) continue;
+          const headers = (rows[0] || []).map(c => compact(c?.text || ''));
+          const timingIdx = headers.findIndex(h => /^(?:신청시기|신청기간|접수시기|접수기간|제출시기|제출기한)$/.test(h));
+          if (timingIdx >= 0) {
+            hasRollingTimingCol = true;
+            for (let r = 1; r < rows.length; r++) {
+              const cellTxt = stripTags(rows[r]?.[timingIdx]?.text || '').replace(/\s+/g, ' ').trim();
+              if (/^(?:수시|상시|연중\s*상시|연중\s*수시)$/.test(cellTxt) || /(?:과제|사업)\s*접수\s*전/.test(cellTxt)) {
+                hasRollingKeyword = true;
+              }
+              const adv = cellTxt.match(/최소\s*(\d+\s*(?:주|일|개월))\s*전/);
+              if (adv && !minAdvanceNote) {
+                minAdvanceNote = `확약서는 사업 마감 최소 ${adv[1]} 전`;
+              }
+            }
+          }
+        }
+      }
+
+      if (hasRollingKeyword || (hasRollingTimingCol && minAdvanceNote)) {
+        const rollingEntry = {
+          label: label || defaultLabel,
+          rolling: true,
+          note: minAdvanceNote ? `연중 수시 신청 (${minAdvanceNote})` : '연중 상시·수시 신청'
+        };
+        if (effectiveDate) rollingEntry.effectiveDate = effectiveDate;
+        return [rollingEntry];
+      }
+      return [];
+    }
     const entry = {
       label: label || defaultLabel,
       researcherStart,
@@ -974,13 +1072,16 @@
   }
 
   function shortenFamilyLabel(rawTitle) {
-    const cleaned = String(rawTitle || '')
+    const cleaned = cleanGongmunTitle(rawTitle)
       .replace(/^\[[^\]]+\]\s*/, '')
       .replace(/^20\d{2}\s*년(?:도)?\s*/, '')
-      .replace(/\s*(?:제?\d+차\s*)?(?:신규\s*과제|신규)?\s*(?:지원\s*)?(?:공모|신청|접수|추천)?\s*안내.*$/, '')
-      .replace(/\s*(?:지원\s*)?(?:신청|공모|접수)$/, '')
+      .replace(/[「」『』《》〈〉]/g, ' ')
+      .replace(/\s*(?:제?\d+차\s*)?(?:신규\s*과제|신규)?\s*(?:지원\s*)?(?:변경\s*)?(?:시행|공모|신청|접수|추천|운영)?\s*(?:계획\s*)?안내.*$/, '')
+      .replace(/\s*(?:지원\s*)?(?:신청|공모|접수|시행)$/, '')
+      .replace(/\s{2,}/g, ' ')
       .trim();
     if (!cleaned) return '기타 연구지원';
+    if (/대형\s*연구과제\s*유치\s*지원/.test(cleaned)) return '대형과제 유치지원';
     if (/대학원생.*자율연구/.test(cleaned)) return '대학원생 자율연구';
     if (cleaned.length <= 16) return cleaned;
     const words = cleaned.split(/\s+/);
@@ -993,22 +1094,24 @@
   }
 
   function inferNoticeMetadata(docHeader, items) {
-    const fullTitle = normalizeTypeOrderInText(docHeader.title || '');
+    const fullTitle = cleanGongmunTitle(docHeader.title || '');
+    const combinedContext = `${fullTitle} ${docHeader.relatedDoc || ''} ${docHeader.leadOrder || ''}`;
     const yearMatch = fullTitle.match(/(20\d{2})\s*년(?:도)?/) || (docHeader.leadOrder || '').match(/(20\d{2})\s*년(?:도)?/);
     const year = yearMatch ? Number(yearMatch[1]) : new Date().getFullYear();
 
     const roundMatch = fullTitle.match(/([1-9])\s*차\s*(?:신규\s*과제|신규|공모)?/) || (docHeader.leadOrder || '').match(/([1-9])\s*차/);
     const callRound = roundMatch ? Number(roundMatch[1]) : 1;
-    const round = `${callRound}차 신규과제`;
 
+    const hasNrf = /한국연구재단/.test(combinedContext);
     let program = '기초연구사업';
     if (fullTitle.includes('개인기초연구사업')) program = '개인기초연구사업';
     else if (fullTitle.includes('집단연구')) program = '기초연구사업(집단연구)';
     else if (fullTitle.includes('기초연구사업')) program = '기초연구사업';
-    else if (/대학원혁신|대학원생/.test(fullTitle + (docHeader.relatedDoc || ''))) program = 'BK21 대학원혁신사업';
+    else if (/대학원혁신|대학원생/.test(combinedContext)) program = 'BK21 대학원혁신사업';
+    else if (!hasNrf && /연구정책과|교내|유치\s*지원\s*사업/.test(combinedContext)) program = '교내 연구지원사업';
     else {
-      const pm = fullTitle.match(/년(?:도)?\s+([가-힣A-Za-z0-9·]+사업)/);
-      if (pm) program = pm[1];
+      const pm = fullTitle.match(/년(?:도)?\s+[「『]?([가-힣A-Za-z0-9·\s]+사업)[」』]?/);
+      if (pm) program = pm[1].trim();
     }
 
     let family = '';
@@ -1016,6 +1119,7 @@
     let types = [];
     const parenMatches = [...fullTitle.matchAll(/\(([^()]+)\)/g)].map(m => m[1].trim());
     const lastParen = fullTitle.match(/\(([^)]+)\)\s*$/)?.[1]?.trim() || parenMatches[parenMatches.length - 1] || '';
+    const bracketTitle = fullTitle.match(/[「『]([^」』]+)[」』]/)?.[1]?.replace(/^20\d{2}\s*년(?:도)?\s*/, '').trim() || '';
 
     if (/리더연구/.test(fullTitle)) {
       family = '리더연구';
@@ -1038,10 +1142,14 @@
       family = normParen.split(/[,·/]/)[0].trim().slice(0, 24);
       title = normParen;
       types = normParen.split(',').map(s => s.trim()).filter(Boolean);
+    } else if (bracketTitle) {
+      title = bracketTitle;
+      family = shortenFamilyLabel(fullTitle);
+      types = [family];
     } else {
       title = fullTitle
         .replace(/^20\d{2}\s*년(?:도)?\s*/, '')
-        .replace(/\s*(?:공모|신청)\s*안내.*$/, '')
+        .replace(/\s*(?:시행|공모|신청)\s*안내.*$/, '')
         .trim() || '신규 연구과제 공모';
       family = shortenFamilyLabel(fullTitle);
       types = [family];
@@ -1052,13 +1160,18 @@
     if (/한국연구재단/.test(leadText)) agency = '한국연구재단';
     else if (/과학기술정보통신부/.test(leadText + fullTitle)) agency = '과학기술정보통신부 · 한국연구재단';
     else if (/교육부/.test(leadText + fullTitle)) agency = '교육부 · 한국연구재단';
+    else if (/연구정책과/.test(combinedContext)) agency = '서울대학교 연구정책과';
+    else if (/대학원혁신/.test(combinedContext)) agency = '서울대학교 대학원혁신사업단';
+    else if (!hasNrf && /산학협력단/.test(combinedContext)) agency = '서울대학교 산학협력단';
 
-    const viaParts = ['서울대학교 산학협력단'];
+    const viaParts = [/연구정책과/.test(combinedContext) && !hasNrf ? '서울대학교 연구정책과' : '서울대학교 산학협력단'];
     if (docHeader.senderDept && !viaParts.some(v => v.includes(docHeader.senderDept))) {
       viaParts.push(docHeader.senderDept);
     }
 
     const schedules = extractSchedulesFromItems(items, types.join(' · ') || title);
+    const isRolling = schedules.some(s => s.rolling === true);
+    const round = isRolling && !roundMatch ? '상시·수시 신청' : `${callRound}차 신규과제`;
 
     return {
       year,
@@ -1071,6 +1184,7 @@
       types,
       agency,
       via: viaParts.join(' · '),
+      rolling: isRolling,
       schedules
     };
   }
@@ -1089,9 +1203,12 @@
 
     const rawBlocks = Array.isArray(parseResult?.blocks) ? flattenBlocks(parseResult.blocks) : [];
     if (!rawBlocks.length && typeof parseResult?.markdown === 'string') {
+      const cleanedMd = options.stripApprovalFooter
+        ? stripTrailingAdminFooter(normalizeInlineSpacing(parseResult.markdown))
+        : normalizeInlineSpacing(parseResult.markdown);
       return {
         schema: SCHEMA,
-        gongmunBody: normalizeInlineSpacing(parseResult.markdown),
+        gongmunBody: cleanedMd,
         docHeader: {},
         inferred: inferNoticeMetadata({}, []),
         warnings: ['블록 정보 없이 텍스트 본문을 불러왔습니다.']
@@ -1122,22 +1239,34 @@
         docHeader.senderDept = t;
         continue;
       }
-      if (/^수신\s+/.test(t)) {
-        docHeader.receiver = t.replace(/^수신\s+/, '').trim();
+      if (/^수신자?\s*참조$/i.test(t)) {
+        docHeader.receiver = docHeader.receiver || '수신자 참조';
         continue;
+      }
+      if (/^수신\s*[:：]?\s+/.test(t)) {
+        const rest = t.replace(/^수신\s*[:：]?\s+/, '').trim();
+        if (/^수신자\s*참조\s*(?=20\d{2}|[「『\[])/.test(rest)) {
+          docHeader.receiver = '수신자 참조';
+          t = rest.replace(/^수신자\s*참조\s*/, '').trim();
+        } else {
+          docHeader.receiver = rest;
+          continue;
+        }
       }
       if (!docHeader.receiver && /^(?:전체학부|학부\(과\)|수리과학부|전\s*대학)/.test(t) && t.length <= 25) {
         docHeader.receiver = t;
         continue;
       }
-      t = t.replace(/\s*제목\s*$/, '').replace(/^제목\s*/, '').replace(/\(TITLE\)/gi, '').trim();
+      t = cleanGongmunTitle(t);
       if (t) titleParts.push(t);
     }
-    docHeader.title = normalizeInlineSpacing(titleParts.join('').replace(/\)\s*\(/g, ') (').replace(/([가-힣])\s*~\s*([A-Za-z가-힣])/g, '$1~$2'));
-    docHeader.title = normalizeTypeOrderInText(docHeader.title.replace(/사업신규/g, '사업 ').replace(/\s{2,}/g, ' ').trim());
+    docHeader.title = cleanGongmunTitle(
+      normalizeInlineSpacing(titleParts.join('').replace(/\)\s*\(/g, ') (').replace(/([가-힣])\s*~\s*([A-Za-z가-힣])/g, '$1~$2'))
+    );
 
     const bodyItems = [];
     let pendingAttachFromFooter = [];
+    let seenBodyEnd = false;
 
     for (let i = bodyStartIdx; i < rawBlocks.length; i++) {
       const b = rawBlocks[i];
@@ -1171,6 +1300,23 @@
       let line = normalizeInlineSpacing(b.text);
       if (!line) continue;
 
+      if (options.stripApprovalFooter) {
+        const execMatch = line.match(/^시행\s+([가-힣A-Za-z0-9·()]+\s*-\s*\d+\s*\([^)]+\))/);
+        if (execMatch && !docHeader.execNumber) {
+          docHeader.execNumber = execMatch[1].replace(/\s+/g, ' ').trim();
+        }
+        if ((seenBodyEnd || i >= rawBlocks.length - 6) && isTrailingAdminFooterLine(line)) {
+          if (!docHeader.senderTitle && /대학장|산학협력단장|총장/.test(line.replace(/\s+/g, ''))) {
+            docHeader.senderTitle = line.replace(/\s+/g, '').replace(/^서울대학교/, '서울대학교 ');
+          }
+          continue;
+        }
+      }
+
+      if (/끝\.\s*$/.test(line)) {
+        seenBodyEnd = true;
+      }
+
       if (/^1\.\s*관련\s*[:：]/.test(line) && !docHeader.relatedDoc) {
         docHeader.relatedDoc = line.replace(/^1\.\s*관련\s*[:：]\s*/, '').trim();
       } else if (/^2\.\s+/.test(line) && !docHeader.leadOrder) {
@@ -1182,7 +1328,9 @@
         b.type === 'paragraph' &&
         prev?.type === 'text' &&
         !ITEM_START_RE.test(line) &&
+        !isTrailingAdminFooterLine(line) &&
         !/^[2-9]\.\s+.+(?:부\.|끝\.)$/.test(line) &&
+        !/끝\.\s*$/.test(stripTags(prev.text).trim()) &&
         !/[.:]$/.test(stripTags(prev.text).trim());
 
       if (isContinuation) {
@@ -1234,7 +1382,10 @@
       outputChunks.push(text);
     }
 
-    const gongmunBody = outputChunks.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    let gongmunBody = outputChunks.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (options.stripApprovalFooter) {
+      gongmunBody = stripTrailingAdminFooter(gongmunBody);
+    }
     const warnings = [];
     if (!inferred.schedules.length) {
       warnings.push('신청기간 표에서 자동 일정을 찾지 못했습니다. 신청기간 항목을 확인해 주세요.');
@@ -1303,7 +1454,7 @@
    * Automatically merges repeated cells (rowspan/colspan) and orders program types (유형A -> 유형B -> 유형C).
    */
   function renderGongmunHtml(sourceText) {
-    const text = String(sourceText || '').slice(0, MAX_TEXT).replace(/\r\n/g, '\n');
+    const text = stripTrailingAdminFooter(String(sourceText || '').slice(0, MAX_TEXT).replace(/\r\n/g, '\n'));
     if (!text.trim()) return '<p class="gm-empty">등록된 공문 본문이 없습니다.</p>';
 
     const segments = [];
@@ -1536,6 +1687,8 @@
     sanitizeInlineHtml,
     redactPersonalInfo,
     normalizeTypeOrderInText,
+    cleanGongmunTitle,
+    stripTrailingAdminFooter,
     shortenFamilyLabel,
     extractGongmunFromKordoc,
     extractSchedulesFromText,

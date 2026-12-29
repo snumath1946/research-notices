@@ -15,17 +15,17 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="assets/styles.css?v=2.9">
-  <link rel="stylesheet" href="assets/gongmun.css?v=2.9">
-  <link rel="stylesheet" href="assets/admin.css?v=2.9">
-  <script defer src="data/admin-lock.js?v=2.9"></script>
-  <script defer src="data/notices.js?v=2.9"></script>
+  <link rel="stylesheet" href="assets/styles.css?v=3.0">
+  <link rel="stylesheet" href="assets/gongmun.css?v=3.0">
+  <link rel="stylesheet" href="assets/admin.css?v=3.0">
+  <script defer src="data/admin-lock.js?v=3.0"></script>
+  <script defer src="data/notices.js?v=3.0"></script>
   <script defer src="vendor/jszip/jszip.min.js"></script>
-  <script defer src="assets/gongmun-engine.js?v=2.9"></script>
-  <script defer src="assets/model.js?v=2.9"></script>
-  <script defer src="assets/draft-store.js?v=2.9"></script>
-  <script defer src="assets/github-store.js?v=2.9"></script>
-  <script type="module" src="assets/admin.mjs?v=2.9"></script>
+  <script defer src="assets/gongmun-engine.js?v=3.0"></script>
+  <script defer src="assets/model.js?v=3.0"></script>
+  <script defer src="assets/draft-store.js?v=3.0"></script>
+  <script defer src="assets/github-store.js?v=3.0"></script>
+  <script type="module" src="assets/admin.mjs?v=3.0"></script>
 </head>
 <body>
   <a class="skip-link" href="#studio">본문 바로가기</a>
@@ -294,6 +294,13 @@
                 <button type="button" class="btn btn-subtle btn-sm" id="btn-reextract-sched">본문 '나. 신청기간' 표에서 다시 추출</button>
                 <button type="button" class="btn btn-outline btn-sm" id="btn-add-sched">+ 일정 행 추가</button>
               </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--surface-sunken);border:1px solid var(--line-soft);">
+              <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.88rem;font-weight:700;cursor:pointer;min-height:32px;">
+                <input type="checkbox" id="f-rolling">
+                상시·수시 신청 사업 ('상시 신청' 배지 적용)
+              </label>
+              <input id="f-rolling-note" type="text" placeholder="신청시기 안내 (예: 연중 수시 신청 · 확약서는 사업 마감 최소 2주 전)" style="flex:1;min-width:240px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:0.86rem;" hidden>
             </div>
             <div id="schedule-rows" class="schedule-rows"></div>
           </div>

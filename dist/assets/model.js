@@ -7,6 +7,7 @@
   const STATES = {
     unverified: { key: 'unverified', label: '일정 확인 중', en: 'Dates Pending' },
     open: { key: 'open', label: '접수 중', en: 'Open' },
+    rolling: { key: 'rolling', label: '상시 신청', en: 'Rolling Open' },
     upcoming: { key: 'upcoming', label: '접수 예정', en: 'Upcoming' },
     closed: { key: 'closed', label: '접수 마감', en: 'Closed' }
   };
@@ -19,8 +20,11 @@
 
   function normalizeNoticeYear(notice) {
     if (!notice || typeof notice !== 'object') return;
-    const titleStr = String(notice.fullTitle || notice.title || '').replace(/^\[[^\]]+\]\s*/, '').trim();
-    const m = titleStr.match(/^(20\d{2})\s*년(?:도)?(?:\s|$|[가-힣A-Za-z(])/);
+    const titleStr = String(notice.fullTitle || notice.title || '')
+      .replace(/^\[[^\]]+\]\s*/, '')
+      .replace(/^(?:수신자?\s*참조\s*)+/, '')
+      .trim();
+    const m = titleStr.match(/^(20\d{2})\s*년(?:도)?(?:\s|$|[가-힣A-Za-z(「『])/);
     if (m) {
       const parsedYear = Number(m[1]);
       if (Number.isFinite(parsedYear) && parsedYear >= 2020 && parsedYear <= 2100) {
@@ -43,11 +47,23 @@
         return extracted;
       }
     }
+    if (notice.rolling === true || notice.scheduleType === 'rolling') {
+      notice.schedules = [{
+        label: notice.title || '상시 사업',
+        rolling: true,
+        note: notice.rollingNote || '연중 상시·수시 신청'
+      }];
+      return notice.schedules;
+    }
     return notice.schedules || [];
   }
 
   function scheduleState(schedule, now = new Date()) {
-    if (!schedule || !ISO_RE.test(schedule.researcherEnd || '')) {
+    if (!schedule) return STATES.unverified;
+    if (schedule.rolling === true || schedule.type === 'rolling') {
+      return STATES.rolling;
+    }
+    if (!ISO_RE.test(schedule.researcherEnd || '')) {
       return STATES.unverified;
     }
     const end = Date.parse(schedule.researcherEnd);
@@ -64,9 +80,13 @@
 
   function getStatus(notice, now = new Date()) {
     const schedules = ensureNoticeSchedules(notice);
+    if (notice && (notice.rolling === true || notice.scheduleType === 'rolling') && !schedules.some(s => ISO_RE.test(s?.researcherEnd || ''))) {
+      return STATES.rolling;
+    }
     if (!schedules.length || !Number.isFinite(+now)) return STATES.unverified;
     const keys = schedules.map(s => scheduleState(s, now).key);
     if (keys.includes('open')) return STATES.open;
+    if (keys.includes('rolling')) return STATES.rolling;
     if (keys.includes('upcoming')) return STATES.upcoming;
     if (keys.includes('unverified')) return STATES.unverified;
     return STATES.closed;
@@ -128,6 +148,7 @@
           n.title, n.fullTitle, n.program, n.family, n.agency, n.via,
           n.docHeader?.relatedDoc, n.docHeader?.execNumber,
           ...(n.types || []),
+          ...(n.schedules || []).map(s => s.note || ''),
           n.bodyMarkdown || n.bodyText || '',
           revisionText
         ].join(' '));
@@ -136,7 +157,7 @@
       .sort((a, b) => {
         const aSt = getStatus(a, now).key;
         const bSt = getStatus(b, now).key;
-        const rank = k => (k === 'open' ? 0 : k === 'upcoming' ? 1 : k === 'unverified' ? 2 : 3);
+        const rank = k => (k === 'open' ? 0 : k === 'rolling' ? 1 : k === 'upcoming' ? 2 : k === 'unverified' ? 3 : 4);
         if (rank(aSt) !== rank(bSt)) return rank(aSt) - rank(bSt);
         if (Boolean(b.pinned) !== Boolean(a.pinned)) return b.pinned ? 1 : -1;
         return (b.year - a.year) || ((a.order || 999) - (b.order || 999)) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));

@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -182,11 +182,20 @@ async function loadModelModules(rootDir) {
 function hydrateNoticeRecord(notice, G, M = null) {
   if (!notice || typeof notice !== 'object') return notice;
   const clone = structuredClone(notice);
+  if (G && typeof G.cleanGongmunTitle === 'function') {
+    if (clone.title) clone.title = G.cleanGongmunTitle(clone.title);
+    if (clone.fullTitle) clone.fullTitle = G.cleanGongmunTitle(clone.fullTitle);
+    if (clone.docHeader?.title) clone.docHeader.title = G.cleanGongmunTitle(clone.docHeader.title);
+  }
+  if (G && typeof G.stripTrailingAdminFooter === 'function') {
+    if (clone.bodyMarkdown) clone.bodyMarkdown = G.stripTrailingAdminFooter(clone.bodyMarkdown);
+    if (clone.bodyText) clone.bodyText = G.stripTrailingAdminFooter(clone.bodyText);
+  }
   if (M && typeof M.ensureNoticeSchedules === 'function') {
     M.ensureNoticeSchedules(clone);
   } else {
-    const titleStr = String(clone.fullTitle || clone.title || '').replace(/^\[[^\]]+\]\s*/, '').trim();
-    const ym = titleStr.match(/^(20\d{2})\s*년(?:도)?(?:\s|$|[가-힣A-Za-z(])/);
+    const titleStr = String(clone.fullTitle || clone.title || '').replace(/^\[[^\]]+\]\s*/, '').replace(/^(?:수신자?\s*참조\s*)+/, '').trim();
+    const ym = titleStr.match(/^(20\d{2})\s*년(?:도)?(?:\s|$|[가-힣A-Za-z(「『])/);
     if (ym) clone.year = Number(ym[1]);
   }
   if ((!clone.schedules || !clone.schedules.length) && G && typeof G.extractSchedulesFromText === 'function') {
@@ -195,7 +204,15 @@ function hydrateNoticeRecord(notice, G, M = null) {
       clone.schedules = extracted;
     }
   }
-  if (clone.family && clone.family.length >= 23 && G && typeof G.shortenFamilyLabel === 'function') {
+  if (Array.isArray(clone.schedules) && clone.schedules.some(s => s?.rolling === true)) {
+    clone.rolling = true;
+  }
+  if (
+    clone.family &&
+    (clone.family.length >= 23 || /수신자\s*참조|[「」『』]/.test(clone.family)) &&
+    G &&
+    typeof G.shortenFamilyLabel === 'function'
+  ) {
     clone.family = G.shortenFamilyLabel(clone.fullTitle || clone.title);
   }
   return clone;
@@ -240,7 +257,7 @@ export function mergeCatalogThreeWay(baseCatalog, localCatalog, remoteCatalog, G
     if ((!primary.revisions || !primary.revisions.length) && secondary.revisions?.length) {
       primary.revisions = structuredClone(secondary.revisions);
     }
-    if (loc.family && loc.family.length < (primary.family || '').length) {
+    if (loc.family && loc.family.length < (primary.family || '').length && !/수신자\s*참조|[「」]/.test(loc.family)) {
       primary.family = loc.family;
     }
     return hydrateNoticeRecord(primary, G);
@@ -261,18 +278,39 @@ async function syncCatalogAndReadSlug(rootDir) {
   const distNotices = join(rootDir, 'dist/data/notices.js');
   let slug = DEFAULT_REPO_SLUG;
 
-  if (existsSync(storageCatalog)) {
-    const { G, M } = await loadModelModules(rootDir);
-    const catalog = JSON.parse(await readFile(storageCatalog, 'utf8'));
-    if (catalog?.meta?.repository) slug = catalog.meta.repository;
-    if (Array.isArray(catalog?.notices)) {
-      catalog.notices = catalog.notices.map(n => hydrateNoticeRecord(n, G));
+  const hasStorage = existsSync(storageCatalog);
+  const hasDist = existsSync(distNotices);
+  if (!hasStorage && !hasDist) return slug;
+
+  const { G, M } = await loadModelModules(rootDir);
+  let useDistAsSource = !hasStorage && hasDist;
+  if (hasStorage && hasDist) {
+    const [stStorage, stDist] = await Promise.all([stat(storageCatalog), stat(distNotices)]);
+    if (stDist.mtimeMs > stStorage.mtimeMs + 500) {
+      useDistAsSource = true;
     }
-    const nextScript = M.catalogScript(catalog);
-    const currentScript = existsSync(distNotices) ? await readFile(distNotices, 'utf8') : '';
-    if (currentScript !== nextScript) {
-      await writeFile(distNotices, nextScript, 'utf8');
-    }
+  }
+
+  const catalog = useDistAsSource
+    ? M.parseCatalogScript(await readFile(distNotices, 'utf8'))
+    : JSON.parse(await readFile(storageCatalog, 'utf8'));
+
+  if (catalog?.meta?.repository) slug = catalog.meta.repository;
+  if (Array.isArray(catalog?.notices)) {
+    catalog.notices = catalog.notices.map(n => hydrateNoticeRecord(n, G, M));
+  }
+
+  await mkdir(join(rootDir, 'storage'), { recursive: true });
+  await mkdir(join(rootDir, 'dist/data'), { recursive: true });
+  const nextJson = JSON.stringify(catalog, null, 2) + '\n';
+  const currentJson = hasStorage ? await readFile(storageCatalog, 'utf8') : '';
+  if (currentJson !== nextJson) {
+    await writeFile(storageCatalog, nextJson, 'utf8');
+  }
+  const nextScript = M.catalogScript(catalog);
+  const currentScript = hasDist ? await readFile(distNotices, 'utf8') : '';
+  if (currentScript !== nextScript) {
+    await writeFile(distNotices, nextScript, 'utf8');
   }
   return slug;
 }

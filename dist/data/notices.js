@@ -10,7 +10,7 @@ const data = /* CATALOG_JSON_START */
     "reviewedAt": "2026-11-21",
     "draft": false,
     "schemaVersion": 3,
-    "updatedAt": "2026-12-29T06:12:17.855Z"
+    "updatedAt": "2026-12-29T07:24:28.893Z"
   },
   "notices": [
     {
@@ -18,28 +18,36 @@ const data = /* CATALOG_JSON_START */
       "year": 2027,
       "order": 0,
       "pinned": false,
-      "family": "수신자 참조2027년도「대형",
-      "title": "수신자 참조2027년도「대형 연구과제 유치 지원 사업」시행 안내",
-      "fullTitle": "수신자 참조2027년도「대형 연구과제 유치 지원 사업」시행 안내",
-      "program": "기초연구사업",
-      "round": "1차 신규과제",
+      "family": "대형과제 유치지원",
+      "title": "대형 연구과제 유치 지원 사업",
+      "fullTitle": "2027년도「대형 연구과제 유치 지원 사업」시행 안내",
+      "program": "교내 연구지원사업",
+      "round": "상시·수시 신청",
       "callRound": 1,
-      "agency": "한국연구재단",
-      "via": "서울대학교 산학협력단 · 자연과학대학",
+      "agency": "서울대학교 연구정책과",
+      "via": "서울대학교 연구정책과 · 자연과학대학",
       "types": [
-        "수신자 참조2027년도「대형"
+        "정부과제 지원",
+        "민간과제 지원"
       ],
-      "contentStatus": "body-reviewed",
+      "contentStatus": "verified",
       "docHeader": {
         "senderDept": "자연과학대학",
-        "receiver": "전체학부(과)",
-        "title": "수신자 참조2027년도「대형 연구과제 유치 지원 사업」시행 안내",
+        "receiver": "수신자 참조",
+        "title": "2027년도「대형 연구과제 유치 지원 사업」시행 안내",
         "relatedDoc": "연구정책과-7417(2026. 12. 24.)",
         "leadOrder": "연구정책과에서 대형 연구과제 수주 확대 및 산학협력 활성화를 위하여「2027년도 대형 연구과제 유치 지원 사업」을 아래와 같이 변경하여 시행하오니, 해당 교원이 신청할 수 있도록 안내하여 주시기 바랍니다.",
         "execNumber": "자연과학대학-65109 (2026.12.28.)",
         "senderTitle": ""
       },
-      "schedules": [],
+      "schedules": [
+        {
+          "label": "대형 연구과제 유치 지원 사업",
+          "rolling": true,
+          "effectiveDate": "2027-01-01",
+          "note": "연중 수시 신청 (확약서는 사업 마감 최소 2주 전)"
+        }
+      ],
       "attachments": [
         {
           "label": "7. 2027년도「대형 연구과제 유치 지원 사업」시행 안내.zip",
@@ -51,16 +59,17 @@ const data = /* CATALOG_JSON_START */
           "status": "current"
         }
       ],
-      "bodyMarkdown": "1. 관련: 연구정책과-7417(2026. 12. 24.)\n2. 연구정책과에서 대형 연구과제 수주 확대 및 산학협력 활성화를 위하여「2027년도 대형 연구과제 유치 지원 사업」을 아래와 같이 변경하여 시행하오니, 해당 교원이 신청할 수 있도록 안내하여 주시기 바랍니다.\n❍ 정부과제 지원: 과제 신청단계부터 일련의 서비스 제공 (시행일: 2027.1.1.)\n\n<table>\n  <tr><th>단계<\/th><th>세부사업<\/th><th>신청시기<\/th><th>비고<\/th><\/tr>\n  <tr><td rowspan=\"4\" data-align=\"center\">신청<\/td><td>과제신청 및 발표평가<br>과제준비금 지원<\/td><td data-align=\"center\">과제접수 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">대응자금 확약<\/td><td data-align=\"center\">사업접수 마감 최소 2주 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">대학 지원사항 확약<\/td><td data-align=\"center\">사업접수 마감 최소 2주 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">과제신청 및 발표평가<br>멘토링 지원<\/td><td data-align=\"center\">멘토링 실시 전<\/td><td>&lt;변경사항&gt; -과제당 지원한도 상향<br>(최대 90만 원(2회) →180만 원(4회))<\/td><\/tr>\n<\/table>\n\n❍ 민간과제 지원: 산업체와의 네트워크 구축 기획 단계에서 수행 단계까지 (시행일: 2027.1.1.)\n\n<table>\n  <tr><th>단계<\/th><th>세부사업<\/th><th>신청시기<\/th><th>비고<\/th><\/tr>\n  <tr><td rowspan=\"2\" data-align=\"center\">기획<\/td><td data-align=\"center\">산학 네트워크 구축 활동비 지원<\/td><td data-align=\"center\">수시<\/td><td>&lt; 변경사항&gt;<br>- 신규 참여형 신설<br>- 대형과제 기획형 지원요건 완화 및<br>지원금액 상향<br>- 지원유형별 지원횟수 조정<\/td><\/tr>\n  <tr><td>총장명의 산학협력 MOU 체결지원<\/td><td data-align=\"center\">수시<\/td><td>&lt; 변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">수행<\/td><td data-align=\"center\">대형과제 연구사업단 운영비 지원<\/td><td data-align=\"center\">수시<\/td><td>&lt; 변경사항 없음&gt;<\/td><\/tr>\n<\/table>\n\n붙임 1. 2027년도 대형 연구과제 유치 지원 사업 시행계획 1부.\n2. 2027년도 대형 연구과제 유치 지원 사업 요약 1부. 끝.\n서울대학교자연과학대학장\n수신자 각 학부(과)장, 연구소, 바이러스연구소장 2026.12.28.",
-      "bodyText": "1. 관련: 연구정책과-7417(2026. 12. 24.)\n2. 연구정책과에서 대형 연구과제 수주 확대 및 산학협력 활성화를 위하여「2027년도 대형 연구과제 유치 지원 사업」을 아래와 같이 변경하여 시행하오니, 해당 교원이 신청할 수 있도록 안내하여 주시기 바랍니다.\n❍ 정부과제 지원: 과제 신청단계부터 일련의 서비스 제공 (시행일: 2027.1.1.)\n\n<table>\n  <tr><th>단계<\/th><th>세부사업<\/th><th>신청시기<\/th><th>비고<\/th><\/tr>\n  <tr><td rowspan=\"4\" data-align=\"center\">신청<\/td><td>과제신청 및 발표평가<br>과제준비금 지원<\/td><td data-align=\"center\">과제접수 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">대응자금 확약<\/td><td data-align=\"center\">사업접수 마감 최소 2주 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">대학 지원사항 확약<\/td><td data-align=\"center\">사업접수 마감 최소 2주 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">과제신청 및 발표평가<br>멘토링 지원<\/td><td data-align=\"center\">멘토링 실시 전<\/td><td>&lt;변경사항&gt; -과제당 지원한도 상향<br>(최대 90만 원(2회) →180만 원(4회))<\/td><\/tr>\n<\/table>\n\n❍ 민간과제 지원: 산업체와의 네트워크 구축 기획 단계에서 수행 단계까지 (시행일: 2027.1.1.)\n\n<table>\n  <tr><th>단계<\/th><th>세부사업<\/th><th>신청시기<\/th><th>비고<\/th><\/tr>\n  <tr><td rowspan=\"2\" data-align=\"center\">기획<\/td><td data-align=\"center\">산학 네트워크 구축 활동비 지원<\/td><td data-align=\"center\">수시<\/td><td>&lt; 변경사항&gt;<br>- 신규 참여형 신설<br>- 대형과제 기획형 지원요건 완화 및<br>지원금액 상향<br>- 지원유형별 지원횟수 조정<\/td><\/tr>\n  <tr><td>총장명의 산학협력 MOU 체결지원<\/td><td data-align=\"center\">수시<\/td><td>&lt; 변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">수행<\/td><td data-align=\"center\">대형과제 연구사업단 운영비 지원<\/td><td data-align=\"center\">수시<\/td><td>&lt; 변경사항 없음&gt;<\/td><\/tr>\n<\/table>\n\n붙임 1. 2027년도 대형 연구과제 유치 지원 사업 시행계획 1부.\n2. 2027년도 대형 연구과제 유치 지원 사업 요약 1부. 끝.\n서울대학교자연과학대학장\n수신자 각 학부(과)장, 연구소, 바이러스연구소장 2026.12.28.",
+      "bodyMarkdown": "1. 관련: 연구정책과-7417(2026. 12. 24.)\n2. 연구정책과에서 대형 연구과제 수주 확대 및 산학협력 활성화를 위하여「2027년도 대형 연구과제 유치 지원 사업」을 아래와 같이 변경하여 시행하오니, 해당 교원이 신청할 수 있도록 안내하여 주시기 바랍니다.\n❍ 정부과제 지원: 과제 신청단계부터 일련의 서비스 제공 (시행일: 2027.1.1.)\n\n<table>\n  <tr><th>단계<\/th><th>세부사업<\/th><th>신청시기<\/th><th>비고<\/th><\/tr>\n  <tr><td rowspan=\"4\" data-align=\"center\">신청<\/td><td>과제신청 및 발표평가<br>과제준비금 지원<\/td><td data-align=\"center\">과제접수 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">대응자금 확약<\/td><td data-align=\"center\">사업접수 마감 최소 2주 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">대학 지원사항 확약<\/td><td data-align=\"center\">사업접수 마감 최소 2주 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">과제신청 및 발표평가<br>멘토링 지원<\/td><td data-align=\"center\">멘토링 실시 전<\/td><td>&lt;변경사항&gt; -과제당 지원한도 상향<br>(최대 90만 원(2회) →180만 원(4회))<\/td><\/tr>\n<\/table>\n\n❍ 민간과제 지원: 산업체와의 네트워크 구축 기획 단계에서 수행 단계까지 (시행일: 2027.1.1.)\n\n<table>\n  <tr><th>단계<\/th><th>세부사업<\/th><th>신청시기<\/th><th>비고<\/th><\/tr>\n  <tr><td rowspan=\"2\" data-align=\"center\">기획<\/td><td data-align=\"center\">산학 네트워크 구축 활동비 지원<\/td><td data-align=\"center\">수시<\/td><td>&lt;변경사항&gt;<br>- 신규 참여형 신설<br>- 대형과제 기획형 지원요건 완화 및<br>지원금액 상향<br>- 지원유형별 지원횟수 조정<\/td><\/tr>\n  <tr><td>총장명의 산학협력 MOU 체결지원<\/td><td data-align=\"center\">수시<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">수행<\/td><td data-align=\"center\">대형과제 연구사업단 운영비 지원<\/td><td data-align=\"center\">수시<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n<\/table>\n\n붙임 1. 2027년도 대형 연구과제 유치 지원 사업 시행계획 1부.\n2. 2027년도 대형 연구과제 유치 지원 사업 요약 1부. 끝.",
+      "bodyText": "1. 관련: 연구정책과-7417(2026. 12. 24.)\n2. 연구정책과에서 대형 연구과제 수주 확대 및 산학협력 활성화를 위하여「2027년도 대형 연구과제 유치 지원 사업」을 아래와 같이 변경하여 시행하오니, 해당 교원이 신청할 수 있도록 안내하여 주시기 바랍니다.\n❍ 정부과제 지원: 과제 신청단계부터 일련의 서비스 제공 (시행일: 2027.1.1.)\n\n<table>\n  <tr><th>단계<\/th><th>세부사업<\/th><th>신청시기<\/th><th>비고<\/th><\/tr>\n  <tr><td rowspan=\"4\" data-align=\"center\">신청<\/td><td>과제신청 및 발표평가<br>과제준비금 지원<\/td><td data-align=\"center\">과제접수 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">대응자금 확약<\/td><td data-align=\"center\">사업접수 마감 최소 2주 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">대학 지원사항 확약<\/td><td data-align=\"center\">사업접수 마감 최소 2주 전<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">과제신청 및 발표평가<br>멘토링 지원<\/td><td data-align=\"center\">멘토링 실시 전<\/td><td>&lt;변경사항&gt; -과제당 지원한도 상향<br>(최대 90만 원(2회) →180만 원(4회))<\/td><\/tr>\n<\/table>\n\n❍ 민간과제 지원: 산업체와의 네트워크 구축 기획 단계에서 수행 단계까지 (시행일: 2027.1.1.)\n\n<table>\n  <tr><th>단계<\/th><th>세부사업<\/th><th>신청시기<\/th><th>비고<\/th><\/tr>\n  <tr><td rowspan=\"2\" data-align=\"center\">기획<\/td><td data-align=\"center\">산학 네트워크 구축 활동비 지원<\/td><td data-align=\"center\">수시<\/td><td>&lt;변경사항&gt;<br>- 신규 참여형 신설<br>- 대형과제 기획형 지원요건 완화 및<br>지원금액 상향<br>- 지원유형별 지원횟수 조정<\/td><\/tr>\n  <tr><td>총장명의 산학협력 MOU 체결지원<\/td><td data-align=\"center\">수시<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n  <tr><td data-align=\"center\">수행<\/td><td data-align=\"center\">대형과제 연구사업단 운영비 지원<\/td><td data-align=\"center\">수시<\/td><td>&lt;변경사항 없음&gt;<\/td><\/tr>\n<\/table>\n\n붙임 1. 2027년도 대형 연구과제 유치 지원 사업 시행계획 1부.\n2. 2027년도 대형 연구과제 유치 지원 사업 요약 1부. 끝.",
       "revisions": [],
       "extraction": {
         "engine": "kordoc-wasm",
         "version": "4.25.2"
       },
-      "summary": "2027년도 수신자 참조2027년도「대형 연구과제 유치 지원 사업」시행 안내 공모 안내 공문입니다.",
+      "summary": "2027년도「대형 연구과제 유치 지원 사업」시행 안내 공문입니다.",
       "bodyImages": [],
-      "updatedAt": "2026-12-29T06:52:02.683Z"
+      "updatedAt": "2026-12-29T07:24:28.891Z",
+      "rolling": true
     },
     {
       "id": "2026-notice-q40dpy",
@@ -128,10 +137,10 @@ const data = /* CATALOG_JSON_START */
       "family": "대학원생 자율연구",
       "title": "2027년 우수 대학원생 융복합 자율연구 지원 신청 안내",
       "fullTitle": "2027년 우수 대학원생 융복합 자율연구 지원 신청 안내",
-      "program": "기초연구사업",
+      "program": "BK21 대학원혁신사업",
       "round": "1차 신규과제",
       "callRound": 1,
-      "agency": "한국연구재단",
+      "agency": "서울대학교 대학원혁신사업단",
       "via": "서울대학교 산학협력단 · 자연과학대학",
       "types": [
         "대학원생 자율연구"
@@ -170,7 +179,7 @@ const data = /* CATALOG_JSON_START */
         "engine": "kordoc-wasm",
         "version": "4.25.2"
       },
-      "summary": "2026년도 2027년 우수 대학원생 융복합 자율연구 지원 신청 안내 공모 안내 공문입니다.",
+      "summary": "2027년 우수 대학원생 융복합 자율연구 지원 신청 안내 공문입니다.",
       "bodyImages": [],
       "updatedAt": "2026-12-01T00:10:58.040Z"
     },

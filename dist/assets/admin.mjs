@@ -257,9 +257,18 @@ function applyExtractedGongmun(gm, overwriteMeta = true) {
     if (hdr.execNumber) $('f-exec-num').value = hdr.execNumber;
     if (inf.via) $('f-via').value = inf.via;
 
-    if (inf.schedules?.length) {
+    const rollingSched = (inf.schedules || []).find(s => s.rolling === true);
+    if ($('f-rolling')) {
+      $('f-rolling').checked = Boolean(inf.rolling || rollingSched);
+      if ($('f-rolling-note')) {
+        $('f-rolling-note').value = rollingSched?.note || '';
+        $('f-rolling-note').hidden = !$('f-rolling').checked;
+      }
+    }
+    const fixedScheds = (inf.schedules || []).filter(s => !s.rolling);
+    if (fixedScheds.length || rollingSched) {
       $('schedule-rows').replaceChildren();
-      inf.schedules.forEach(addScheduleRow);
+      fixedScheds.forEach(addScheduleRow);
     }
 
     current.types = inf.types?.length ? inf.types : [inf.family || inf.title].filter(Boolean);
@@ -546,11 +555,6 @@ async function parseRevisionFile(file) {
 }
 
 function updateLivePreview() {
-  const senderDept = $('f-sender-dept').value.trim();
-  const receiver = $('f-receiver').value.trim() || '전체학부(과) · 수리과학부 연구자';
-  const via = $('f-via').value.trim();
-  const execNum = $('f-exec-num').value.trim();
-  const fullTitle = $('f-full-title').value.trim() || $('f-title').value.trim() || '공문 제목 미리보기';
   const body = $('f-body').value;
   const revs = Array.isArray(current?.revisions) ? current.revisions : [];
   const latestRev = revs.length ? revs[revs.length - 1] : null;
@@ -563,15 +567,6 @@ function updateLivePreview() {
 
   $('live-gongmun-preview').innerHTML = `
     ${revPreviewHtml}
-    <header class="gongmun-dochead">
-      <div class="gongmun-dochead-org">${esc(senderDept ? `서울대학교 ${senderDept}` : '서울대학교 자연과학대학 · 수리과학부')}</div>
-      <dl class="gongmun-dochead-grid">
-        <dt>수 신</dt><dd>${esc(receiver)}</dd>
-        ${via ? `<dt>경 유</dt><dd>${esc(via)}</dd>` : ''}
-        ${execNum ? `<dt>시 행</dt><dd>${esc(execNum)}</dd>` : ''}
-        <dt>제 목</dt><dd class="gongmun-dochead-title">${esc(fullTitle)}</dd>
-      </dl>
-    </header>
     ${G.renderGongmunHtml(body)}
   `;
 }
@@ -768,8 +763,16 @@ function loadNoticeIntoForm(notice) {
   $('f-via').value = current.via || '서울대학교 산학협력단 · 자연과학대학';
   $('f-body').value = current.bodyMarkdown || current.bodyText || '';
 
+  const rollingSched = (current.schedules || []).find(s => s.rolling === true);
+  if ($('f-rolling')) {
+    $('f-rolling').checked = Boolean(current.rolling || rollingSched);
+    if ($('f-rolling-note')) {
+      $('f-rolling-note').value = rollingSched?.note || current.rollingNote || '';
+      $('f-rolling-note').hidden = !$('f-rolling').checked;
+    }
+  }
   $('schedule-rows').replaceChildren();
-  (current.schedules || []).forEach(addScheduleRow);
+  (current.schedules || []).filter(s => !s.rolling).forEach(addScheduleRow);
 
   $('f-en-title').value = current.english?.title || '';
   $('f-en-url').value = current.english?.source?.url || '';
@@ -860,18 +863,31 @@ function buildNoticePayload() {
   if (!$('revision-studio-panel').hidden && hasDraftRevisionInput()) {
     saveCurrentRevision({ silentIfEmpty: true });
   }
-  const title = $('f-title').value.trim();
-  const fullTitle = $('f-full-title').value.trim() || title;
-  const family = $('f-family').value.trim() || title;
-  const body = $('f-body').value.trim();
+  const cleanTitleFn = typeof G.cleanGongmunTitle === 'function' ? G.cleanGongmunTitle : s => s;
+  const stripFooterFn = typeof G.stripTrailingAdminFooter === 'function' ? G.stripTrailingAdminFooter : s => s;
+  const title = cleanTitleFn($('f-title').value.trim());
+  const fullTitle = cleanTitleFn($('f-full-title').value.trim() || title);
+  const family = cleanTitleFn($('f-family').value.trim()) || title;
+  const body = stripFooterFn($('f-body').value.trim());
 
   if (!title) throw new Error('짧은 공고명을 입력해 주세요.');
   if (!body) throw new Error('공문 본문을 입력하거나 공문 파일을 불러와 주세요.');
 
   const year = Number($('f-year').value) || new Date().getFullYear();
-  const round = $('f-round').value.trim() || '신규과제';
+  const isRollingChecked = Boolean($('f-rolling')?.checked);
+  const round = $('f-round').value.trim() || (isRollingChecked ? '상시·수시 신청' : '신규과제');
   const roundMatch = round.match(/([1-9])\s*차/);
   const schedules = collectSchedules();
+  if (isRollingChecked && !schedules.length) {
+    const prevRolling = (current.schedules || []).find(s => s.rolling === true);
+    const rollingEntry = {
+      label: title,
+      rolling: true,
+      note: $('f-rolling-note')?.value?.trim() || prevRolling?.note || '연중 상시·수시 신청'
+    };
+    if (prevRolling?.effectiveDate) rollingEntry.effectiveDate = prevRolling.effectiveDate;
+    schedules.push(rollingEntry);
+  }
 
   const notice = {
     ...current,
@@ -893,6 +909,7 @@ function buildNoticePayload() {
       execNumber: $('f-exec-num').value.trim(),
       title: fullTitle
     },
+    rolling: schedules.some(s => s.rolling === true),
     schedules,
     contentStatus: schedules.length ? 'verified' : 'body-reviewed',
     summary: `${year}년도 ${title} 공모 안내 공문입니다.`,
@@ -1360,16 +1377,32 @@ document.querySelectorAll('[data-insert]').forEach(btn => {
   btn.addEventListener('click', () => insertAtCursor(btn.dataset.insert));
 });
 
+$('f-rolling')?.addEventListener('change', () => {
+  const checked = $('f-rolling').checked;
+  if ($('f-rolling-note')) $('f-rolling-note').hidden = !checked;
+  if (checked && $('f-round').value.trim() === '1차 신규과제') {
+    $('f-round').value = '상시·수시 신청';
+  }
+});
+
 $('btn-add-sched').addEventListener('click', () => addScheduleRow());
 $('btn-reextract-sched').addEventListener('click', () => {
   const extracted = G.extractSchedulesFromText($('f-body').value, $('f-title').value.trim() || '신규과제');
   if (!extracted.length) {
-    setError(new Error("본문의 '나. 신청기간' 표에서 날짜 형식을 찾지 못했습니다. 직접 일정을 추가해 주세요."));
+    setError(new Error("본문에서 신청 일정이나 상시·수시 신청 항목을 찾지 못했습니다. 직접 일정을 추가하거나 [상시·수시 신청 사업]을 선택해 주세요."));
     return;
   }
+  const rollingSched = extracted.find(s => s.rolling === true);
+  if ($('f-rolling')) {
+    $('f-rolling').checked = Boolean(rollingSched);
+    if ($('f-rolling-note')) {
+      $('f-rolling-note').value = rollingSched?.note || '';
+      $('f-rolling-note').hidden = !Boolean(rollingSched);
+    }
+  }
   $('schedule-rows').replaceChildren();
-  extracted.forEach(addScheduleRow);
-  setStatus(`본문 신청기간 표에서 일정 ${extracted.length}건을 추출했습니다.`);
+  extracted.filter(s => !s.rolling).forEach(addScheduleRow);
+  setStatus(rollingSched ? `본문에서 상시·수시 신청 사업('${rollingSched.note}')을 자동으로 인식했습니다.` : `본문 신청기간 표에서 일정 ${extracted.length}건을 추출했습니다.`);
 });
 
 $('attachment-input').addEventListener('change', e => {
