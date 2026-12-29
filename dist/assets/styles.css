@@ -1,6 +1,6 @@
 /*
- * styles.css — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v2.8)
- * 다크 모드 UI · 그라디언트 메시 · 글래스모피즘 · 비대칭 벤토 그리드 · 브루탈리즘 구조선 · 뉴모피즘 트랙 · 에디토리얼 미니멀리즘
+ * styles.css — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v2.9)
+ * 서울대 정문('샤' · 관악산) 주간·야경·항공 3종 실사 통합 · 다크/라이트 등록 전환 · 포토 스크림 · 선택적 벤토 그리드
  */
 
 :root {
@@ -18,7 +18,7 @@
   --bento-sub: rgba(241, 245, 251, 0.85);
   --canvas: #f3f6fc;
   --surface-sunken: #e8eef7;
-  --surface-glass: rgba(248, 250, 255, 0.76);
+  --surface-glass: rgba(248, 250, 255, 0.78);
   --line: rgba(15, 23, 42, 0.12);
   --line-soft: rgba(15, 23, 42, 0.07);
   --line-specular: rgba(255, 255, 255, 0.9);
@@ -66,7 +66,7 @@ html[data-theme="dark"] {
   --bento-sub: rgba(8, 14, 28, 0.62);
   --canvas: #060a14;
   --surface-sunken: #0a1020;
-  --surface-glass: rgba(10, 16, 32, 0.72);
+  --surface-glass: rgba(10, 16, 32, 0.74);
   --line: rgba(148, 163, 184, 0.18);
   --line-soft: rgba(148, 163, 184, 0.1);
   --line-specular: rgba(255, 255, 255, 0.12);
@@ -97,7 +97,7 @@ body {
   min-height: 100vh;
 }
 
-/* 그라디언트 메시(Gradient Mesh) 앰비언트 배경 레이어 */
+/* 그라디언트 메시(Gradient Mesh) 앰비언트 배경 */
 .ambient-mesh {
   position: fixed;
   inset: 0;
@@ -112,8 +112,8 @@ body {
 html[data-theme="dark"] .ambient-mesh {
   background:
     radial-gradient(ellipse 68% 52% at 10% -8%, rgba(29, 78, 216, 0.34), transparent 66%),
-    radial-gradient(ellipse 54% 46% at 90% 6%, rgba(14, 165, 233, 0.24), transparent 62%),
-    radial-gradient(ellipse 58% 52% at 72% 96%, rgba(67, 56, 202, 0.22), transparent 68%);
+    radial-gradient(ellipse 54% 46% at 90% 6%, rgba(245, 158, 11, 0.12), transparent 58%),
+    radial-gradient(ellipse 58% 52% at 72% 96%, rgba(14, 165, 233, 0.2), transparent 68%);
 }
 
 a { color: inherit; text-decoration: none; }
@@ -192,7 +192,6 @@ button { cursor: pointer; background: none; border: none; padding: 0; }
   stroke-linejoin: round;
 }
 
-/* 테마 토글 버튼 */
 .utility-theme-btn {
   color: #f8fafc;
   background: rgba(255, 255, 255, 0.1);
@@ -296,7 +295,7 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   background: rgba(255, 255, 255, 0.1);
 }
 
-/* 글래스모피즘(Glassmorphism) 스티키 헤더 */
+/* 글래스모피즘 스티키 헤더 */
 .site-header {
   background: var(--surface-glass);
   backdrop-filter: blur(24px) saturate(180%);
@@ -444,10 +443,12 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
 }
 
 /* ==========================================================================
- * 3D / 이머시브 아키텍처 히어로 스테이지 + 포토 다크 스크림 + 에디토리얼 수치
+ * 3D 이머시브 서울대 정문('샤' · 관악산) 3종 실사 히어로 스테이지 + 포토 다크 스크림
+ * - 주간(snu-gate-day.jpg) ↔ 야경(snu-gate-night.jpg) 동일 화각 광학 크로스페이드
+ * - 항공 조감(snu-gate-aerial.jpg) VERI LUX TAS MEA 광장 & 기하학적 그림자 뷰
  * ========================================================================== */
 .hero-wrap {
-  padding: 26px 0 10px;
+  padding: 24px 0 10px;
   perspective: 1400px;
 }
 
@@ -455,16 +456,23 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   position: relative;
   border-radius: 24px;
   overflow: hidden;
-  min-height: 264px;
+  min-height: clamp(304px, 31vw, 376px);
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  justify-content: space-between;
   background: #050b18;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
     0 28px 60px -18px rgba(0, 0, 0, 0.65),
-    0 0 40px -12px rgba(37, 99, 235, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    0 0 42px -12px rgba(37, 99, 235, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
   isolation: isolate;
+}
+
+.hero-photo-stack {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
 }
 
 .hero-photo {
@@ -473,63 +481,75 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 40%;
-  z-index: -3;
-  transform: scale(1.02);
+  object-position: 55% 58%;
+  opacity: 0;
+  transform: scale(1.015);
+  transition: opacity 460ms var(--ease-out), transform 700ms var(--ease-out);
+  pointer-events: none;
 }
 
+.hero-photo[data-photo="aerial"] {
+  object-position: 54% 62%;
+}
+
+/* 활성 포토 레이어 표시 */
+.hero-showcase[data-active-photo="night"] .hero-photo[data-photo="night"],
+.hero-showcase[data-active-photo="day"] .hero-photo[data-photo="day"],
+.hero-showcase[data-active-photo="aerial"] .hero-photo[data-photo="aerial"] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* 은은한 그라디언트 메시 분위기 레이어 */
 .hero-mesh {
   position: absolute;
   inset: 0;
   z-index: -2;
   background:
-    radial-gradient(circle at 84% 16%, rgba(56, 189, 248, 0.34), transparent 44%),
-    radial-gradient(circle at 14% 20%, rgba(59, 130, 246, 0.36), transparent 50%);
+    radial-gradient(circle at 86% 16%, rgba(56, 189, 248, 0.18), transparent 42%),
+    radial-gradient(circle at 12% 22%, rgba(37, 99, 235, 0.22), transparent 48%);
   mix-blend-mode: screen;
   pointer-events: none;
 }
 
-/* 사진 위 글자 아래 다단 다크 스크림 (WCAG AAA 명암비 > 15:1) */
+/* 사진 위 글자 아래 다단 다크 스크림:
+   중앙 우측 '샤' 정문 조형물은 선명히 드러내고, 하단·좌측 텍스트 영역 아래에는 짙은 스크림을 깔아 >15:1 명암비 보장 */
 .hero-scrim {
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(180deg, rgba(4, 9, 20, 0.24) 0%, rgba(5, 11, 24, 0.72) 48%, rgba(4, 9, 20, 0.96) 100%),
-    linear-gradient(90deg, rgba(4, 9, 20, 0.9) 0%, rgba(4, 9, 20, 0.48) 58%, rgba(4, 9, 20, 0.84) 100%);
+    linear-gradient(180deg, rgba(4, 9, 20, 0.42) 0%, rgba(4, 9, 20, 0.12) 34%, rgba(5, 11, 24, 0.72) 66%, rgba(4, 9, 20, 0.96) 100%),
+    linear-gradient(90deg, rgba(4, 9, 20, 0.86) 0%, rgba(4, 9, 20, 0.28) 52%, rgba(4, 9, 20, 0.66) 100%);
   pointer-events: none;
 }
 
-.hero-content {
+/* 히어로 상단 바: 좌측 상태 태그 + 우측 3종 캠퍼스 뷰 글래스 스위처 (각 버튼 >= 44x44px) */
+.hero-topbar {
   width: 100%;
-  padding: 38px 44px 36px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 40px;
-  align-items: end;
-  color: #f8fafc;
-}
-
-.hero-copy {
-  max-width: 64ch;
-  min-width: 0;
+  padding: 22px 32px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
 }
 
 .hero-glass-tag {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 36px;
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.11);
+  background: rgba(7, 14, 30, 0.56);
   border: 1px solid rgba(255, 255, 255, 0.24);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   font-size: var(--text-sm);
   font-weight: 700;
   letter-spacing: 0.01em;
   color: #e0f2fe;
-  margin-bottom: 14px;
 }
 
 .hero-live-dot {
@@ -540,6 +560,56 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.3);
 }
 
+.hero-scene-bar {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(7, 14, 30, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.hero-scene-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: rgba(226, 232, 240, 0.9);
+  transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+  white-space: nowrap;
+}
+.hero-scene-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+.hero-scene-btn[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.95);
+  color: #071124;
+  font-weight: 800;
+}
+
+.hero-content {
+  width: 100%;
+  padding: 28px 40px 34px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 40px;
+  align-items: end;
+  color: #f8fafc;
+}
+
+.hero-copy {
+  max-width: 62ch;
+  min-width: 0;
+}
+
 .hero-title {
   font-size: clamp(1.9rem, 3.1vw, 2.65rem);
   font-weight: 850;
@@ -547,23 +617,24 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   margin: 0 0 10px;
   letter-spacing: -0.035em;
   color: #ffffff;
-  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
 }
 
 .hero-desc {
   margin: 0;
-  color: rgba(241, 245, 249, 0.92);
+  color: rgba(241, 245, 249, 0.94);
   font-size: var(--text-body);
   line-height: 1.62;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
 
-/* 스크림 위 카드 없는 에디토리얼·브루탈리스트 수치 스트립 */
+/* 스크림 위 카드 없는 에디토리얼 수치 스트립 */
 .hero-metrics {
   display: flex;
   align-items: stretch;
   gap: 28px;
   padding-left: 28px;
-  border-left: 2px solid rgba(255, 255, 255, 0.24);
+  border-left: 2px solid rgba(255, 255, 255, 0.26);
 }
 
 .hero-metric {
@@ -590,7 +661,7 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
 
 .hero-metric-label {
   font-size: var(--text-sm);
-  color: rgba(203, 213, 225, 0.94);
+  color: rgba(226, 232, 240, 0.95);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -632,7 +703,7 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   min-width: 0;
 }
 
-/* 뉴모피즘(Neumorphism) 검색·필터 컨트롤 클러스터 */
+/* 뉴모피즘 검색·필터 컨트롤 클러스터 */
 .filter-cluster {
   display: flex;
   flex-direction: column;
@@ -757,7 +828,6 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   white-space: nowrap;
 }
 
-/* 뉴모피즘 세그먼트 보기 전환 (벤토형 / 리스트형, 각 >= 44px) */
 .view-toggle {
   display: inline-flex;
   padding: 4px;
@@ -786,9 +856,7 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   box-shadow: var(--neu-raised);
 }
 
-/* ==========================================================================
- * 연도별 보관함 에디토리얼·브루탈리스트 연도 챕터 헤더 (2027년도 명확 분류)
- * ========================================================================== */
+/* 연도별 보관함 에디토리얼 연도 챕터 헤더 */
 .year-chapter {
   margin-top: 28px;
 }
@@ -830,9 +898,7 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   font-variant-numeric: tabular-nums;
 }
 
-/* ==========================================================================
- * 표현 1 (기본): 비대칭 벤토 그리드 + 3D 글래스 엘리베이션 카드 (선택적 카드 Rule 1 & 5)
- * ========================================================================== */
+/* 비대칭 벤토 그리드 + 3D 글래스 엘리베이션 카드 */
 .bento-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -862,7 +928,6 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   box-shadow: var(--shadow-3d-hover);
 }
 
-/* 마감된 보관함 카드는 시각적 강도를 낮추어 유효 공모가 먼저 돋보이도록 대비 조절 (Rule 5) */
 .bento-card-closed {
   opacity: 0.84;
   box-shadow: none;
@@ -872,7 +937,6 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   opacity: 1;
 }
 
-/* 비대칭 풀스팬 스포트라이트 벤토 카드 (유효 공모 핵심 주인공) */
 .bento-card-featured {
   grid-column: 1 / -1;
   display: grid;
@@ -980,9 +1044,7 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   white-space: nowrap;
 }
 
-/* ==========================================================================
- * 표현 2: 카드 없는 에디토리얼 리스트 레저 (순수 타이포그래피·선 위계)
- * ========================================================================== */
+/* 카드 없는 에디토리얼 리스트 레저 */
 .board-table {
   width: 100%;
   border-collapse: collapse;
@@ -1090,7 +1152,6 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   font-variant-numeric: tabular-nums;
 }
 
-/* 상태 및 D-Day 배지 */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -1123,7 +1184,6 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   color: var(--red);
 }
 
-/* 마감 공모 자동 숨김 안내 (카드 없는 조용한 타이포 노트) */
 .archived-footnote {
   margin-top: 28px;
   padding-top: 16px;
@@ -1153,9 +1213,7 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
 }
 
 /* ==========================================================================
- * 우측 사이드 레일: 선택적 카드 적용
- * - 상단 필수 확인사항: 박스 없는 에디토리얼 타이포 + 브루탈리스트 번호 위계
- * - 하단 접수 완료 보고: 고대비 3D 그라디언트 메시 프라이머리 카드 유지
+ * 우측 사이드 레일: 선택적 카드 + 3번째 항공 사진(snu-gate-aerial.jpg) 다크 스크림 적용
  * ========================================================================== */
 .sidebar {
   display: flex;
@@ -1216,18 +1274,37 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   text-underline-offset: 4px;
 }
 
+/* 유일한 사이드바 프라이머리 액션 카드: 항공 정문 조감도 + 다단 다크 스크림(>15:1 명암비) */
 .action-card-primary {
   position: relative;
   overflow: hidden;
   border-radius: 22px;
   padding: 28px 26px;
-  background:
-    radial-gradient(circle at 90% 8%, rgba(56, 189, 248, 0.36), transparent 50%),
-    radial-gradient(circle at 12% 100%, rgba(99, 102, 241, 0.28), transparent 55%),
-    linear-gradient(155deg, #0d2758 0%, #07132c 100%);
+  background: #07132c;
   border: 1px solid rgba(125, 211, 252, 0.32);
   box-shadow: var(--shadow-cta);
   color: #ffffff;
+  isolation: isolate;
+}
+.cta-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 54% 62%;
+  z-index: -2;
+  opacity: 0.48;
+  pointer-events: none;
+}
+.cta-photo-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 92% 8%, rgba(56, 189, 248, 0.28), transparent 52%),
+    linear-gradient(165deg, rgba(8, 22, 52, 0.78) 0%, rgba(6, 15, 36, 0.92) 55%, rgba(4, 10, 24, 0.97) 100%);
+  pointer-events: none;
 }
 .action-card-primary h2 {
   margin: 0 0 10px;
@@ -1238,7 +1315,7 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
 }
 .action-card-primary p {
   font-size: var(--text-sm);
-  color: rgba(224, 242, 254, 0.92);
+  color: rgba(224, 242, 254, 0.95);
   margin: 0 0 20px;
   line-height: 1.66;
 }
@@ -1254,9 +1331,7 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   transform: translateY(-2px);
 }
 
-/* ==========================================================================
- * 상세 열람 화면: 카드 없는 스펙 스트립 + 공문 원형 시트 + 클린 첨부 리스트
- * ========================================================================== */
+/* 상세 열람 화면 */
 .detail-topbar {
   display: flex;
   align-items: center;
@@ -1427,7 +1502,6 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   font-size: var(--text-sm);
 }
 
-/* 신청·직인 절차 가이드 (카드 없는 에디토리얼 롱폼) */
 .guide-editorial {
   max-width: 68ch;
   display: flex;
@@ -1475,7 +1549,6 @@ html[data-theme="dark"] .utility-theme-btn .icon-moon { display: none; }
   color: var(--muted);
 }
 
-/* 수정공고 배지 및 변경 전·후 비교 카드 */
 .badge-revised {
   display: inline-flex;
   align-items: center;
@@ -1697,7 +1770,6 @@ html[data-theme="dark"] .title-rev-tag {
   color: var(--muted);
 }
 
-/* 푸터 */
 .site-footer {
   border-top: 1px solid var(--line);
   padding: 30px 0 40px;
@@ -1742,22 +1814,24 @@ html[data-theme="dark"] .title-rev-tag {
   text-decoration: none;
 }
 
-/* 반응형 */
 @media (max-width: 1080px) {
   .portal-grid {
     grid-template-columns: 1fr;
     gap: 48px;
   }
+  .hero-topbar {
+    padding: 18px 24px 0;
+  }
   .hero-content {
     grid-template-columns: 1fr;
     gap: 24px;
-    padding: 30px 28px 28px;
+    padding: 24px 26px 28px;
   }
   .hero-metrics {
     padding-left: 0;
     padding-top: 18px;
     border-left: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.2);
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
   }
   .bento-card-featured {
     grid-template-columns: 1fr;
@@ -1779,7 +1853,9 @@ html[data-theme="dark"] .title-rev-tag {
   .brand { max-width: 100%; }
   .main-nav { order: 3; width: 100%; justify-content: flex-start; gap: 4px; margin-left: 0; overflow-x: auto; }
   .hero-wrap { padding-top: 14px; }
-  .hero-content { padding: 24px 20px 22px; }
+  .hero-topbar { padding: 16px 18px 0; }
+  .hero-scene-bar { max-width: 100%; overflow-x: auto; }
+  .hero-content { padding: 20px 18px 22px; }
   .hero-metrics { gap: 18px; flex-wrap: wrap; }
   .bento-grid { grid-template-columns: 1fr; }
   .board-toolbar,

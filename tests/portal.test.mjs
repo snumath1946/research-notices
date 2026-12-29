@@ -494,16 +494,21 @@ test('7. Inline/merged-table schedule bug fix, active-only filtering (hides clos
   assert.equal(merged.notices[1].schedules[0].researcherEnd, '2027-04-10T23:59:00+09:00');
 });
 
-test('8. UI/UX v2.8 design system contract: dark mode default, gradient mesh, asymmetric bento, year chapters, photo scrim, WCAG AA & >=44px touch targets', async () => {
+test('8. UI/UX v2.9 design system contract: 3 SNU Gate photos (day/night/aerial), photo scrims, asymmetric bento, year chapters, WCAG AA & >=44px touch targets', async () => {
   const indexHtml = await readFile(join(rootDir, 'dist/index.html'), 'utf8');
   const stylesCss = await readFile(join(rootDir, 'dist/assets/styles.css'), 'utf8');
   const appJs = await readFile(join(rootDir, 'dist/assets/app.js'), 'utf8');
-  const heroAssetExists = existsSync(join(rootDir, 'dist/assets/hero-research.jpg'));
 
-  assert.equal(heroAssetExists, true, 'hero-research.jpg photo asset exists');
+  for (const photoName of ['snu-gate-day.jpg', 'snu-gate-night.jpg', 'snu-gate-aerial.jpg']) {
+    assert.equal(existsSync(join(rootDir, 'dist/assets', photoName)), true, `${photoName} exists in dist/assets`);
+    assert.ok(appJs.includes(`assets/${photoName}`), `${photoName} referenced in app.js`);
+  }
+
   assert.ok(indexHtml.includes('data-theme="dark"'), 'dark mode UI active on initial paint');
   assert.ok(indexHtml.includes('class="ambient-mesh"') && stylesCss.includes('.ambient-mesh'), 'aurora gradient mesh layer active');
-  assert.ok(stylesCss.includes('.hero-scrim') && appJs.includes('class="hero-scrim"'), 'photo dark scrim rendered under overlaid text');
+  assert.ok(stylesCss.includes('.hero-scrim') && appJs.includes('class="hero-scrim"'), 'hero dark scrim rendered under overlaid text');
+  assert.ok(stylesCss.includes('.cta-photo-scrim') && appJs.includes('class="cta-photo-scrim"'), 'CTA card aerial photo dark scrim rendered under overlaid text');
+  assert.ok(stylesCss.includes('.hero-scene-bar') && appJs.includes('data-hero-scene='), '3-photo campus view switcher active');
   assert.ok(stylesCss.includes('.bento-card-featured') && appJs.includes('bento-card-featured'), 'asymmetric Bento showcase grid active');
   assert.ok(stylesCss.includes('.year-chapter') && appJs.includes('class="year-chapter"'), 'year-grouped editorial archive chapters active');
   assert.ok(stylesCss.includes('.truncate-1') && stylesCss.includes('text-overflow: ellipsis'), 'single-line ellipsis defined');
@@ -522,7 +527,7 @@ test('8. UI/UX v2.8 design system contract: dark mode default, gradient mesh, as
   assert.ok(appJs.includes('class="bento-card'), 'kept selective Bento card mode');
   assert.ok(appJs.includes('class="gongmun-paper"'), 'kept core Gongmun sheet card');
 
-  for (const selector of ['.icon-btn', '.page-mode-switch a', '.language-toggle', '.main-nav a', '.btn', '.btn-sm', '.family-tab', '.view-toggle button']) {
+  for (const selector of ['.icon-btn', '.page-mode-switch a', '.language-toggle', '.main-nav a', '.btn', '.btn-sm', '.hero-scene-btn', '.family-tab', '.view-toggle button']) {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const blockMatch = stylesCss.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`));
     assert.ok(blockMatch, `CSS rule exists for ${selector}`);

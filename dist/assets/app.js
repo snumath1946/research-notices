@@ -1,6 +1,6 @@
 /*
- * app.js — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v2.8)
- * 유효 공모 기본 표시 · 연도별 보관함 사업연도(2027년도) 챕터 분류 · 다크모드/벤토 그리드 기본 UI · HWPX/ICS 내보내기
+ * app.js — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v2.9)
+ * 서울대 정문('샤' · 관악산) 주간·야경·항공 3종 실사 연동 · 유효 공모 기본 표시 · 2027년도 챕터 보관함
  */
 (function () {
   'use strict';
@@ -19,6 +19,8 @@
   let serverActive = false;
   let showAdminControls = sessionStorage.getItem('snu_admin_unlocked') === '1' || lockCfg.hideEntryButtonsForGuests === false;
   let viewMode = localStorage.getItem('snu_notice_view_v28') || 'card';
+  let heroScenePref = sessionStorage.getItem('snu_hero_scene') || 'auto'; // 'auto' | 'night' | 'day' | 'aerial'
+  let currentRouteKind = 'list'; // 'list' | 'archive' | 'guide' | 'detail'
   let paperFont = localStorage.getItem('snu_gongmun_font') || 'serif';
   let paperSize = localStorage.getItem('snu_gongmun_size') || 'md';
   let lastListHash = '#/';
@@ -41,12 +43,63 @@
   };
   const icon = name => `<span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[name] || ICONS.file}</svg></span>`;
 
+  function resolveActiveHeroPhoto(routeKind = currentRouteKind) {
+    if (heroScenePref === 'night' || heroScenePref === 'day' || heroScenePref === 'aerial') {
+      return heroScenePref;
+    }
+    if (routeKind === 'archive') return 'aerial';
+    if (routeKind === 'guide') return 'day';
+    return document.documentElement.dataset.theme === 'light' ? 'day' : 'night';
+  }
+
+  function applyHeroPhotoToDom() {
+    const heroEl = document.querySelector('.hero-showcase');
+    if (!heroEl) return;
+    heroEl.dataset.activePhoto = resolveActiveHeroPhoto(currentRouteKind);
+    heroEl.querySelectorAll('[data-hero-scene]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.heroScene === heroScenePref));
+    });
+  }
+
+  function bindHeroSceneControls() {
+    document.querySelectorAll('[data-hero-scene]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        heroScenePref = btn.dataset.heroScene || 'auto';
+        try { sessionStorage.setItem('snu_hero_scene', heroScenePref); } catch {}
+        applyHeroPhotoToDom();
+      });
+    });
+  }
+
+  function renderHeroPhotoStackHtml() {
+    return `
+      <div class="hero-photo-stack" aria-hidden="true">
+        <img class="hero-photo" data-photo="night" src="assets/snu-gate-night.jpg" alt="" width="1280" height="852" fetchpriority="high" decoding="async">
+        <img class="hero-photo" data-photo="day" src="assets/snu-gate-day.jpg" alt="" width="1280" height="852" decoding="async">
+        <img class="hero-photo" data-photo="aerial" src="assets/snu-gate-aerial.jpg" alt="" width="1280" height="852" decoding="async">
+      </div>
+      <div class="hero-mesh" aria-hidden="true"></div>
+      <div class="hero-scrim" aria-hidden="true"></div>
+    `;
+  }
+
+  function renderHeroSceneBarHtml() {
+    const scenes = isEn
+      ? [['auto', 'Auto'], ['night', 'Night Gate'], ['day', 'Day Gate'], ['aerial', 'Aerial Plaza']]
+      : [['auto', '테마 연동'], ['night', '정문 야경'], ['day', '정문 주간'], ['aerial', '항공 조감']];
+    return `
+      <div class="hero-scene-bar" role="group" aria-label="${isEn ? 'Campus Photo View' : '서울대 관악캠퍼스 정문 배경 선택'}">
+        ${scenes.map(([val, label]) => `<button type="button" class="hero-scene-btn" data-hero-scene="${val}" aria-pressed="${heroScenePref === val}">${esc(label)}</button>`).join('')}
+      </div>
+    `;
+  }
+
   function syncThemeButtonLabel() {
     if (!themeToggle) return;
     const isDark = document.documentElement.dataset.theme === 'dark';
     const label = isEn
-      ? (isDark ? 'Switch to light mode' : 'Switch to dark mode')
-      : (isDark ? '라이트 모드로 전환' : '다크 모드로 전환');
+      ? (isDark ? 'Switch to light mode (Day Gate)' : 'Switch to dark mode (Night Gate)')
+      : (isDark ? '라이트 모드로 전환 (정문 주간)' : '다크 모드로 전환 (정문 야경)');
     themeToggle.setAttribute('aria-label', label);
     themeToggle.setAttribute('title', label);
   }
@@ -56,6 +109,7 @@
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem('snu_portal_theme_v28', next); } catch {}
     syncThemeButtonLabel();
+    applyHeroPhotoToDom();
   });
   syncThemeButtonLabel();
 
@@ -130,6 +184,8 @@
           <a class="editorial-guide-link" href="#/guide"><span>Read full procedure</span>${icon('arrow')}</a>
         </section>
         <section class="action-card-primary">
+          <img class="cta-photo" src="assets/snu-gate-aerial.jpg" alt="" width="1280" height="852" loading="lazy" decoding="async">
+          <div class="cta-photo-scrim" aria-hidden="true"></div>
           <h2>Report Your Submission</h2>
           <p>Once submitted on IRIS, send your <strong>application number, program name, and project title</strong> to the department office so institutional approval is not missed.</p>
           <a class="btn btn-cta-white" href="${esc(M.buildReportMailto(programTitle))}">${icon('mail')}<span>Email Submission Info</span></a>
@@ -156,6 +212,8 @@
         <a class="editorial-guide-link" href="#/guide"><span>신청·직인 절차 자세히 보기</span>${icon('arrow')}</a>
       </section>
       <section class="action-card-primary">
+        <img class="cta-photo" src="assets/snu-gate-aerial.jpg" alt="" width="1280" height="852" loading="lazy" decoding="async">
+        <div class="cta-photo-scrim" aria-hidden="true"></div>
         <h2>접수 완료 후 알려주세요</h2>
         <p>주관연구기관 승인 누락을 방지하기 위해 IRIS 제출 완료 후 <strong>접수번호 · 사업명 · 과제명</strong>을 담당자에게 보내주세요.</p>
         <a class="btn btn-cta-white" href="${esc(M.buildReportMailto(programTitle))}">${icon('mail')}<span>접수 정보 이메일 작성</span></a>
@@ -164,6 +222,7 @@
   }
 
   function renderBoard(archiveMode, params) {
+    currentRouteKind = archiveMode ? 'archive' : 'list';
     const notices = (catalog.notices || []).map(n => {
       M.ensureNoticeSchedules(n);
       return I.localizeNotice(n, lang);
@@ -181,24 +240,26 @@
     const closedCount = notices.filter(n => M.getStatus(n).key === 'closed').length;
     const activeSealCount = activeNotices.filter(n => (n.schedules || []).some(s => s.internalDocEnd)).length;
     const pad2 = num => String(num).padStart(2, '0');
+    const initialPhoto = resolveActiveHeroPhoto(currentRouteKind);
 
     document.title = (archiveMode ? '연도별 공고 보관함' : '연구과제 공모 안내') + ' | 서울대학교 수리과학부';
 
     main.innerHTML = `
       <section class="hero-wrap" aria-label="공모 현황 요약">
         <div class="container">
-          <div class="hero-showcase">
-            <img class="hero-photo" src="assets/hero-research.jpg" alt="" width="1493" height="640" fetchpriority="high" decoding="async">
-            <div class="hero-mesh" aria-hidden="true"></div>
-            <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-showcase" data-active-photo="${esc(initialPhoto)}">
+            ${renderHeroPhotoStackHtml()}
+            <div class="hero-topbar">
+              <div class="hero-glass-tag">
+                <span class="hero-live-dot" aria-hidden="true"></span>
+                <span>${isEn
+                  ? (archiveMode ? 'VERI LUX TAS MEA · Business-Year Archive' : 'SNU Mathematical Sciences · Valid Funding Calls')
+                  : (archiveMode ? '사업연도 기준 전체 공문 아카이브' : '현재 신청 가능한 유효 공모 안내')}</span>
+              </div>
+              ${renderHeroSceneBarHtml()}
+            </div>
             <div class="hero-content">
               <div class="hero-copy">
-                <div class="hero-glass-tag">
-                  <span class="hero-live-dot" aria-hidden="true"></span>
-                  <span>${isEn
-                    ? (archiveMode ? 'Business-Year Notice Archive' : 'Currently Valid Funding Calls')
-                    : (archiveMode ? '사업연도 기준 전체 공문 아카이브' : '현재 신청 가능한 유효 공모 안내')}</span>
-                </div>
                 <h1 class="hero-title">${isEn
                   ? (archiveMode ? 'Funding Call Archive' : 'Research Funding Calls')
                   : (archiveMode ? '연도별 공고 보관함' : '연구과제 공모 안내')}</h1>
@@ -272,6 +333,8 @@
         </div>
       </div>
     `;
+
+    bindHeroSceneControls();
 
     const queryInput = document.getElementById('f-query');
     const clearBtn = document.getElementById('btn-clear-query');
@@ -492,7 +555,6 @@
         return;
       }
 
-      // 연도별 보관함(#/archive): 사업연도(예: 2027년도)별 챕터 그룹으로 명확히 구분 렌더링
       if (archiveMode) {
         const groupedYears = [...new Set(filtered.map(n => Number(n.year)))].sort((a, b) => b - a);
         mount.innerHTML = groupedYears.map(yr => {
@@ -584,6 +646,7 @@
   }
 
   function renderDetail(id) {
+    currentRouteKind = 'detail';
     const rawNotice = (catalog.notices || []).find(item => item.id === id);
     if (!rawNotice) {
       main.innerHTML = `<div class="container portal-body"><div class="empty-box"><h1>공고를 찾을 수 없습니다</h1><p>목록에서 다시 선택해 주세요.</p><a class="btn btn-primary" href="#/">공모 게시판으로 이동</a></div></div>`;
@@ -864,17 +927,20 @@
   }
 
   function renderGuide() {
+    currentRouteKind = 'guide';
+    const initialPhoto = resolveActiveHeroPhoto(currentRouteKind);
     document.title = '신청·직인 절차 안내 | 서울대학교 수리과학부';
     main.innerHTML = `
       <section class="hero-wrap">
         <div class="container">
-          <div class="hero-showcase" style="min-height:220px;">
-            <img class="hero-photo" src="assets/hero-research.jpg" alt="" width="1493" height="640" decoding="async">
-            <div class="hero-mesh" aria-hidden="true"></div>
-            <div class="hero-scrim" aria-hidden="true"></div>
+          <div class="hero-showcase" data-active-photo="${esc(initialPhoto)}" style="min-height:276px;">
+            ${renderHeroPhotoStackHtml()}
+            <div class="hero-topbar">
+              <div class="hero-glass-tag"><span>서울대학교 수리과학부 연구지원 실무 가이드</span></div>
+              ${renderHeroSceneBarHtml()}
+            </div>
             <div class="hero-content">
               <div class="hero-copy">
-                <div class="hero-glass-tag"><span>서울대학교 수리과학부 연구지원 실무 가이드</span></div>
                 <h1 class="hero-title">연구과제 신청 및 사전 공문·직인 절차</h1>
                 <p class="hero-desc">공고 확인부터 주관연구기관 확약서 직인 날인 요청, IRIS 최종 접수 및 접수번호 회신까지의 절차입니다.</p>
               </div>
@@ -921,6 +987,7 @@
         </div>
       </div>
     `;
+    bindHeroSceneControls();
   }
 
   function route(preserveScroll = false) {
