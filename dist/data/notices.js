@@ -60,7 +60,7 @@ const data = /* CATALOG_JSON_START */
       },
       "summary": "2027년도 수신자 참조2027년도「대형 연구과제 유치 지원 사업」시행 안내 공모 안내 공문입니다.",
       "bodyImages": [],
-      "updatedAt": "2026-12-29T06:51:39.087Z"
+      "updatedAt": "2026-12-29T06:52:02.683Z"
     },
     {
       "id": "2026-notice-q40dpy",
