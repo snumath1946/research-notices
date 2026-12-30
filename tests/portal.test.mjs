@@ -22,6 +22,25 @@ const M = globalThis.ResearchNoticesModel;
 
 const UNLOCKED_LOCK_JS = `window.ResearchNoticesAdminLock = {\n  "enabled": false,\n  "hideEntryButtonsForGuests": true,\n  "algorithm": "PBKDF2-SHA256",\n  "iterations": 120000,\n  "saltHex": "",\n  "hashHex": "",\n  "updatedAt": null\n};\n`;
 
+function readJpegDimensions(buf) {
+  let offset = 2;
+  while (offset + 8 < buf.length) {
+    if (buf[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    const marker = buf[offset + 1];
+    if (marker === 0xc0 || marker === 0xc2) {
+      const height = buf.readUInt16BE(offset + 5);
+      const width = buf.readUInt16BE(offset + 7);
+      return { width, height };
+    }
+    const segLen = buf.readUInt16BE(offset + 2);
+    offset += 2 + segLen;
+  }
+  return null;
+}
+
 async function withTemporaryUnlockedAuth(fn) {
   const authStoragePath = join(rootDir, 'storage/admin-auth.json');
   const distLockPath = join(rootDir, 'dist/data/admin-lock.js');
@@ -516,23 +535,28 @@ test('7. Inline/merged-table/rolling schedule support, active-only filtering (hi
   assert.equal(merged.notices[1].schedules[0].researcherEnd, '2027-04-10T23:59:00+09:00');
 });
 
-test('8. UI/UX v3.1 design contract: top full-bleed panorama, sequential 3-photo rotation (night -> day -> aerial), removed dochead, rolling badge, WCAG AA & >=44px touch targets', async () => {
+test('8. UI/UX v3.2 design contract: highlight-cropped 1280x440 panoramic full-bleed stage, sequential 3-photo rotation, removed dochead, rolling badge, WCAG AA & >=44px touch targets', async () => {
   const indexHtml = await readFile(join(rootDir, 'dist/index.html'), 'utf8');
   const stylesCss = await readFile(join(rootDir, 'dist/assets/styles.css'), 'utf8');
   const appJs = await readFile(join(rootDir, 'dist/assets/app.js'), 'utf8');
   const adminMjs = await readFile(join(rootDir, 'dist/assets/admin.mjs'), 'utf8');
 
   for (const photoName of ['snu-gate-day.jpg', 'snu-gate-night.jpg', 'snu-gate-aerial.jpg']) {
-    assert.equal(existsSync(join(rootDir, 'dist/assets', photoName)), true, `${photoName} exists in dist/assets`);
+    const photoPath = join(rootDir, 'dist/assets', photoName);
+    assert.equal(existsSync(photoPath), true, `${photoName} exists in dist/assets`);
+    const dims = readJpegDimensions(await readFile(photoPath));
+    assert.deepEqual(dims, { width: 1280, height: 440 }, `${photoName} is highlight-cropped 1280x440 panorama`);
     assert.ok(appJs.includes(`assets/${photoName}`), `${photoName} referenced in app.js`);
     assert.ok(indexHtml.includes(`assets/${photoName}`), `${photoName} referenced in index.html global bleed canvas`);
   }
 
-  // v3.1 Top Full-Bleed Panorama & 3-Photo Sequential Rotation (night -> day -> aerial)
+  // v3.2 Highlight-Centered Full-Bleed Panorama & 3-Photo Sequential Rotation (night -> day -> aerial)
   assert.ok(indexHtml.includes('data-layout="bleed-fade"'), 'top full-bleed panorama layout enabled on public portal');
-  assert.ok(indexHtml.includes('id="global-photo-canvas"') && stylesCss.includes('.global-photo-canvas'), 'global top full-bleed photo canvas rendered');
+  assert.ok(stylesCss.includes('34.375vw'), 'hero stage aspect-matches 1280x440 highlight panorama without outer crop');
+  assert.ok(stylesCss.includes('.hero-photo-ambient') && appJs.includes('class="hero-photo-ambient"'), 'ultrawide ambient edge-fill layer prevents vertical clipping');
+  assert.ok(indexHtml.includes('id="global-photo-canvas"') && stylesCss.includes('.global-photo-canvas'), 'global top full-bleed photo canvas rendered for detail route');
   assert.ok(indexHtml.includes('class="global-photo-scrim"') && stylesCss.includes('.global-photo-scrim'), 'multi-stop directional scrim rendered on full-bleed canvas');
-  assert.ok(stylesCss.includes('mask-image: linear-gradient'), 'top full-bleed canvas fades smoothly into workspace background');
+  assert.ok(stylesCss.includes('mask-image: linear-gradient'), 'full-bleed canvas fades smoothly');
   assert.ok(appJs.includes("HERO_PHOTO_SEQUENCE = ['night', 'day', 'aerial']"), 'enforces night -> day -> aerial sequential rotation order');
   assert.ok(appJs.includes("['cycle', '순차 전환']") && appJs.includes('data-current-slide="true"'), 'default sequential rotation mode and active slide highlight present');
   assert.ok(appJs.includes('setInterval(') && appJs.includes('clearInterval('), 'managed auto-cycle interval timer with clean teardown');

@@ -1,6 +1,6 @@
 /*
- * app.js — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v3.1)
- * 상단 풀블리드 파노라마 배경 + 정문 야경 · 정문 주간 · 항공 조감 3종 순차 전환 · 유효 공모 기본 표시
+ * app.js — 서울대학교 수리과학부 연구과제 공모 안내 포털 (v3.2)
+ * 하이라이트 중심('샤' 정문 · VERI LUX TAS MEA 광장) 상단 풀블리드 스테이지 + 3종 사진 순차 전환 · 유효 공모 기본 표시
  */
 (function () {
   'use strict';
@@ -134,9 +134,12 @@
   function renderHeroPhotoStackHtml() {
     return `
       <div class="hero-photo-stack" aria-hidden="true">
-        <img class="hero-photo" data-photo="night" src="assets/snu-gate-night.jpg" alt="" width="1280" height="852" fetchpriority="high" decoding="async">
-        <img class="hero-photo" data-photo="day" src="assets/snu-gate-day.jpg" alt="" width="1280" height="852" decoding="async">
-        <img class="hero-photo" data-photo="aerial" src="assets/snu-gate-aerial.jpg" alt="" width="1280" height="852" decoding="async">
+        <img class="hero-photo-ambient" data-photo="night" src="assets/snu-gate-night.jpg?v=3.2" alt="" width="1280" height="440" decoding="async">
+        <img class="hero-photo-ambient" data-photo="day" src="assets/snu-gate-day.jpg?v=3.2" alt="" width="1280" height="440" decoding="async">
+        <img class="hero-photo-ambient" data-photo="aerial" src="assets/snu-gate-aerial.jpg?v=3.2" alt="" width="1280" height="440" decoding="async">
+        <img class="hero-photo" data-photo="night" src="assets/snu-gate-night.jpg?v=3.2" alt="" width="1280" height="440" fetchpriority="high" decoding="async">
+        <img class="hero-photo" data-photo="day" src="assets/snu-gate-day.jpg?v=3.2" alt="" width="1280" height="440" decoding="async">
+        <img class="hero-photo" data-photo="aerial" src="assets/snu-gate-aerial.jpg?v=3.2" alt="" width="1280" height="440" decoding="async">
       </div>
       <div class="hero-mesh" aria-hidden="true"></div>
       <div class="hero-scrim" aria-hidden="true"></div>
@@ -248,7 +251,7 @@
           <a class="editorial-guide-link" href="#/guide"><span>Read full procedure</span>${icon('arrow')}</a>
         </section>
         <section class="action-card-primary">
-          <img class="cta-photo" src="assets/snu-gate-aerial.jpg" alt="" width="1280" height="852" loading="lazy" decoding="async">
+          <img class="cta-photo" src="assets/snu-gate-aerial.jpg?v=3.2" alt="" width="1280" height="440" loading="lazy" decoding="async">
           <div class="cta-photo-scrim" aria-hidden="true"></div>
           <h2>Report Your Submission</h2>
           <p>Once submitted on IRIS, send your <strong>application number, program name, and project title</strong> to the department office so institutional approval is not missed.</p>
@@ -276,7 +279,7 @@
         <a class="editorial-guide-link" href="#/guide"><span>신청·직인 절차 자세히 보기</span>${icon('arrow')}</a>
       </section>
       <section class="action-card-primary">
-        <img class="cta-photo" src="assets/snu-gate-aerial.jpg" alt="" width="1280" height="852" loading="lazy" decoding="async">
+        <img class="cta-photo" src="assets/snu-gate-aerial.jpg?v=3.2" alt="" width="1280" height="440" loading="lazy" decoding="async">
         <div class="cta-photo-scrim" aria-hidden="true"></div>
         <h2>접수 완료 후 알려주세요</h2>
         <p>주관연구기관 승인 누락을 방지하기 위해 IRIS 제출 완료 후 <strong>접수번호 · 사업명 · 과제명</strong>을 담당자에게 보내주세요.</p>
@@ -331,8 +334,8 @@
                 <p class="hero-desc">${isEn
                   ? 'Review official SNU funding notices in their original document layout, check IRIS and prior-seal deadlines, and download forms.'
                   : (archiveMode
-                    ? '모든 연구과제 공고를 대상 사업연도(예: 2027년도)별로 분류해 원본 공문, 변경 대비표, 첨부서식을 보관합니다.'
-                    : '접수 마감된 공모는 자동으로 숨기고 현재 접수 기간이 유효한 과제만 표시합니다. 원문 공문 표와 직인 기한을 바로 확인하세요.')}</p>
+                    ? '모든 연구과제 공고를 대상 사업연도별로 분류해 원본 공문, 변경 대비표, 첨부서식을 보관합니다.'
+                    : '접수 마감된 공모는 자동으로 숨기고 현재 접수 기간이 유효한 과제만 표시합니다.')}</p>
               </div>
               <div class="hero-metrics" aria-label="공고 수치 요약">
                 <div class="hero-metric hero-metric-accent">
@@ -1030,7 +1033,7 @@
     main.innerHTML = `
       <section class="hero-wrap">
         <div class="container">
-          <div class="hero-showcase" data-active-photo="${esc(initialPhoto)}" style="min-height:212px;">
+          <div class="hero-showcase" data-active-photo="${esc(initialPhoto)}">
             ${renderHeroPhotoStackHtml()}
             <div class="hero-topbar">
               <div class="hero-glass-tag"><span>서울대학교 수리과학부 연구지원 실무 가이드</span></div>
@@ -1099,7 +1102,7 @@
     } else if (path === '/archive') {
       activeNav = 'archive';
       renderBoard(true, params);
-    } else if (path === '/guide') {
+    } else if (path.startsWith('/guide')) {
       activeNav = 'guide';
       renderGuide();
     } else if (path.startsWith('/notice/')) {
